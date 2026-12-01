@@ -17,28 +17,133 @@ function emphasize(text: string, phrase: string) {
   )
 }
 
-const reasons = [
+const fortnight: { week: string; day: string; state: 'done' | 'missed' | 'today' | 'later' | 'finish'; feedback?: boolean }[] = [
+  { week: '월', day: '1일차', state: 'done', feedback: true },
+  { week: '화', day: '2일차', state: 'done', feedback: true },
+  { week: '수', day: '3일차', state: 'done', feedback: true },
+  { week: '목', day: '4일차', state: 'missed' },
+  { week: '금', day: '4일차', state: 'done', feedback: true },
+  { week: '토', day: '5일차', state: 'done', feedback: true },
+  { week: '일', day: '6일차', state: 'done', feedback: true },
+  { week: '월', day: '7일차', state: 'done' },
+  { week: '화', day: '8일차', state: 'done', feedback: true },
+  { week: '수', day: '9일차', state: 'today' },
+  { week: '목', day: '10일차', state: 'later' },
+  { week: '금', day: '11일차', state: 'later' },
+  { week: '토', day: '12일차', state: 'later' },
+  { week: '일', day: '13일차', state: 'later' },
+  { week: '월', day: '14일차', state: 'finish' },
+]
+
+const savedVideos = [
+  { title: '하루 10분 전신 스트레칭', time: '12:40', saved: '3주 전 저장' },
+  { title: '초보 홈트 루틴 1주차', time: '20:15', saved: '2달 전 저장' },
+  { title: '거북목 교정 따라 하기', time: '15:02', saved: '5달 전 저장' },
+]
+
+type CompareMark = 'good' | 'bad' | 'mid'
+
+const compares: {
+  name: string
+  scene: 'watch' | 'gym' | 'kakao'
+  quote: string
+  ours?: boolean
+  rows: { label: string; value: string; mark: CompareMark }[]
+}[] = [
   {
-    n: '01',
-    title: '몸의 신호를 읽는다',
-    body: '통증, 피로, 긴장 같은 몸의 변화를 알아차리고 그 의미를 해석하는 힘을 기릅니다.',
+    name: '유튜브 혼자',
+    scene: 'watch',
+    quote: '운동 영상 틀어 놓고\n누워서 봐요.',
+    rows: [
+      { label: '돈은?', value: '무료예요', mark: 'good' },
+      { label: '언제, 어디서?', value: '아무 때나 돼요', mark: 'good' },
+      { label: '오늘 뭐 하지?', value: '고르다 지쳐요', mark: 'bad' },
+      { label: '하루 빼먹으면?', value: '아무도 몰라요', mark: 'bad' },
+      { label: '자세는 맞나?', value: '거울 보고 감으로요', mark: 'bad' },
+    ],
   },
   {
-    n: '02',
-    title: '지금의 상태를 이해한다',
-    body: '움직임, 컨디션, 회복 상태를 맥락 속에서 파악하고 나에게 맞는 선택을 합니다.',
+    name: '헬스장',
+    scene: 'gym',
+    quote: '이번 달도 헬스장에\n기부만 했어요.',
+    rows: [
+      { label: '돈은?', value: '매달 나가요, PT는 따로요', mark: 'bad' },
+      { label: '언제, 어디서?', value: '가야 시작돼요', mark: 'bad' },
+      { label: '오늘 뭐 하지?', value: '기구 앞에서 서성여요', mark: 'bad' },
+      { label: '하루 빼먹으면?', value: '회비만 나가요', mark: 'bad' },
+      { label: '자세는 맞나?', value: 'PT 받는 날만요', mark: 'mid' },
+    ],
   },
   {
-    n: '03',
-    title: '스스로 조절할 수 있다',
-    body: '상황에 맞게 강도, 양, 휴식을 조절하며 지속할 수 있는 실천을 만들어 갑니다.',
-  },
-  {
-    n: '04',
-    title: '결국, 오래 이어진다',
-    body: '일시적인 변화가 아니라, 스스로 관리하고 유지하는 생활로 이어집니다.',
+    name: '바디문해력',
+    scene: 'kakao',
+    quote: '매일 아침 "오늘은 이거 하자"\n카톡 보내 주는 친구가 생겼어요.',
+    ours: true,
+    rows: [
+      { label: '돈은?', value: '한 번 내면 끝이에요', mark: 'good' },
+      { label: '언제, 어디서?', value: '내가 정한 시간에 와요', mark: 'good' },
+      { label: '오늘 뭐 하지?', value: '오늘 거 보내 줘요', mark: 'good' },
+      { label: '하루 빼먹으면?', value: '그날 거부터 다시 와요', mark: 'good' },
+      { label: '자세는 맞나?', value: '인증 보면 답해 줘요', mark: 'good' },
+    ],
   },
 ]
+
+function CompareScene({ scene }: { scene: 'watch' | 'gym' | 'kakao' }) {
+  if (scene === 'watch') {
+    return (
+      <div className="compare-scene">
+        <p className="watch-head"><span>나중에 볼 영상</span> <strong>37</strong></p>
+        <ul className="watch-list">
+          {savedVideos.map((video) => (
+            <li key={video.title}>
+              <span className="watch-thumb" data-time={video.time} />
+              <span className="watch-copy">
+                <strong>{video.title}</strong>
+                <span>{video.saved}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+  if (scene === 'gym') {
+    const attended = new Set([3, 12])
+    return (
+      <div className="compare-scene">
+        <div className="gym-head">
+          <p>11월 출석 <strong>2회</strong></p>
+          <span>다음 결제 D-3</span>
+        </div>
+        <div className="gym-cal">
+          {Array.from({ length: 28 }, (_, index) => {
+            const day = index + 1
+            return <span className={attended.has(day) ? 'is-on' : undefined} key={day}>{day}</span>
+          })}
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="compare-scene is-plain">
+      <div className="kakao-card">
+        <p className="kakao-bar">알림톡 · 오전 7:30</p>
+        <div className="kakao-body">
+          <div>
+            <strong>오늘은 이거 하자 👍</strong>
+            <span>9일차가 열렸어요.</span>
+          </div>
+          <em>오늘 시작하기</em>
+        </div>
+      </div>
+      <div className="kakao-note">
+        <small>내 기록 · 어제 인증에 달린 피드백</small>
+        <strong>오늘은 반동 없이 천천히 해 봐요.</strong>
+      </div>
+    </div>
+  )
+}
 
 export function HomePage() {
   const { db, user, today, openAuth } = useStore()
@@ -69,19 +174,18 @@ export function HomePage() {
             <h1>
               {site.heroTitle.split('\n').map((line, index, lines) => (
                 <span key={line}>
-                  {emphasize(line, '혼자일 필요는 없습니다')}
+                  {emphasize(line, '작심삼일')}
                   {index < lines.length - 1 && <br />}
                 </span>
               ))}
             </h1>
-            {site.heroLead && <p className="hero-lead">{emphasize(site.heroLead, '바디문해력')}</p>}
-            <p className="lead">{site.heroSubtitle}</p>
+            <p className="lead">{emphasize(site.heroSubtitle, '매일 카톡')}</p>
             <div className="hero-actions">
               <button className="btn-lime" type="button" onClick={() => document.getElementById('challenges')?.scrollIntoView({ behavior: 'smooth' })}>
-                운동 둘러보기
+                나에게 필요한 운동 고르기
               </button>
               <button className="btn-ghost" type="button" onClick={() => document.getElementById('method')?.scrollIntoView({ behavior: 'smooth' })}>
-                하루가 오는 방식
+                진행방식 보기
               </button>
             </div>
           </div>
@@ -122,19 +226,41 @@ export function HomePage() {
 
       <section className="section topic" id="why">
         <div className="wrap-wide">
-          <p className="section-kicker">왜 바디문해력인가요</p>
+          <p className="why-kicker">혼자 해 본 사람은 압니다</p>
           <h2 className="why-title">
-            몸을 읽는 힘이,
+            의지만으로는
             <br />
-            <em>더 나은 변화의 시작이니까요.</em>
+            <em>사흘을 넘기기 어려워요.</em>
           </h2>
-          <p className="sub why-intro">운동은 동작을 따라 하는 것만으로는 충분하지 않습니다. 내 몸의 신호를 읽고, 상황을 이해하고, 스스로 조절할 수 있는 힘이 필요합니다. 이것이 우리가 말하는 바디문해력입니다.</p>
-          <div className="why-grid">
-            {reasons.map((item) => (
-              <article className="why-card" key={item.n}>
-                <b>{item.n}</b>
-                <h3>{item.title}</h3>
-                <span>{item.body}</span>
+          <p className="sub why-intro">
+            보다가 멈추는 유튜브, 가는 것부터가 운동인 헬스장. 둘 다 결국 내 의지가 있어야 시작돼요.
+            <br />
+            그래서 바디문해력은 의지가 없는 날에도 시작할 수 있게, 오늘 할 동작 하나를 골라 매일 카톡으로 보내 드려요.
+          </p>
+          <div className="compare-grid">
+            {compares.map((item) => (
+              <article className={item.ours ? 'compare-card is-ours' : 'compare-card'} key={item.name}>
+                <p className="compare-name">{item.name}</p>
+                <CompareScene scene={item.scene} />
+                <h3>
+                  {item.quote.split('\n').map((line, index, lines) => (
+                    <span key={line}>
+                      {emphasize(line, '"오늘은 이거 하자"')}
+                      {index < lines.length - 1 && <br />}
+                    </span>
+                  ))}
+                </h3>
+                <dl>
+                  {item.rows.map((row) => (
+                    <div className="compare-row" key={row.label}>
+                      <dt>{row.label}</dt>
+                      <dd className={`is-${row.mark}`}>
+                        <i className="compare-mark" aria-hidden="true">{row.mark === 'good' ? '✓' : row.mark === 'bad' ? '×' : '△'}</i>
+                        {row.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
               </article>
             ))}
           </div>
@@ -150,30 +276,45 @@ export function HomePage() {
         />
       </section>
 
-      <section className="section topic" id="preview">
-        <div className="wide" style={{ display: 'grid', gap: 28, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', alignItems: 'center' }}>
-          <div>
-            <p className="section-kicker">하루의 운동</p>
-            <h2>한 번에 하나씩, 몸이 조금씩 바뀝니다.</h2>
-            <p className="sub">시작하기를 누르면 오늘 동작의 이름이 열립니다. 아직 오지 않은 일차는 보이지 않아요.</p>
-            {sample && (
-              <button className="btn-primary" type="button" style={{ marginTop: 18 }} onClick={() => navigate(`/c/${sample.slug}`)}>
-                이 운동 보기
-              </button>
-            )}
-          </div>
-          {first && (
-            <div className="preview-box">
-              <p className="eyebrow">{sample?.category} · 1일차</p>
-              <h3 style={{ margin: '8px 0 0', fontSize: 28, letterSpacing: '-0.04em' }}>{first.title}</h3>
-              <ol className="order">
-                <li><span className="num">1</span><span>영상 · {first.movements[0]?.name}. 끝까지 봐야 다음으로 갑니다.</span></li>
-                <li><span className="num">2</span><span>영상 아래의 짧은 동작 설명</span></li>
-                <li><span className="num">3</span><span>영상 없이 직접 운동</span></li>
-                <li><span className="num">4</span><span>제출. 마친 회차는 연습 바구니에 남습니다.</span></li>
-              </ol>
+      <section className="section topic fortnight-section" id="preview">
+        <div className="wrap fortnight-wrap">
+          <p className="why-kicker">2주 미리보기</p>
+          <h2 className="fortnight-title">
+            마지막 날엔,
+            <br />
+            <em>영상 없이도 할 수 있습니다.</em>
+          </h2>
+          <p className="fortnight-lead">빠진 날도 그날부터 다시 이어지고, 마친 날은 전부 내 운동으로 남습니다.</p>
+          <div className="fortnight-scroll">
+            <div className="fortnight">
+              {fortnight.map((item, index) => (
+                <article className={`fortnight-day is-${item.state}`} key={`${item.day}-${index}`}>
+                  <span className="fortnight-week">{item.week}</span>
+                  <strong>{item.day}</strong>
+                  {item.state === 'done' && <span className="fortnight-status">✓ 완료</span>}
+                  {item.state === 'missed' && (
+                    <span className="fortnight-status">
+                      놓침
+                      <br />
+                      다음 날 다시
+                    </span>
+                  )}
+                  {item.state === 'today' && <span className="fortnight-status">오늘 7:30</span>}
+                  {item.state === 'finish' && <span className="fortnight-status">완주</span>}
+                  {item.feedback && <span className="fortnight-feedback">피드백</span>}
+                </article>
+              ))}
             </div>
-          )}
+          </div>
+          <ul className="fortnight-legend">
+            <li><i className="is-done" />마친 날</li>
+            <li><i className="is-feedback" />피드백 받은 날</li>
+            <li><i className="is-missed" />놓쳐서 다음 날 다시 온 날</li>
+          </ul>
+          <p className="fortnight-note">마친 날은 모두 연습 바구니에 남아, 끝난 뒤에도 다시 할 수 있습니다.</p>
+          <button className="fortnight-cta" type="button" onClick={() => document.getElementById('challenges')?.scrollIntoView({ behavior: 'smooth' })}>
+            나에게 필요한 운동 고르기
+          </button>
         </div>
       </section>
 
@@ -231,10 +372,10 @@ export function HomePage() {
 
 function MethodDemo({ productTitle, dayTitle, movementName, practice }: { productTitle: string; dayTitle: string; movementName: string; practice: string }) {
   const steps = [
-    { n: '01', title: '시작일을 고릅니다', body: '구매한 날부터 7일 안에 1일차와 알림 시간을 정해요.' },
-    { n: '02', title: '카톡으로 도착합니다', body: '정한 시간에 오늘 일차만 옵니다. 놓치면 그 운동부터 이어져요.' },
-    { n: '03', title: '영상을 끝까지 봅니다', body: '오늘 동작을 영상으로 따라 봐요. 끝까지 봐야 다음으로 갑니다.' },
-    { n: '04', title: '직접 따라 합니다', body: '영상 없이 혼자 해보고, 마친 회차는 언제든 다시 할 수 있어요.' },
+    { n: '01', title: '"오늘은 뭐 하지?"', body: '오늘 할 동작을 카톡으로 보내 드립니다. 고르느라 쓰던 시간이 그대로 운동하는 시간이 됩니다.' },
+    { n: '02', title: '"아, 오늘 운동 깜빡했다."', body: '정한 시간에 먼저 카톡이 오고, 놓치면 한 번 더 알려 드립니다. 몇 주 지나면 알림보다 몸이 먼저 그 시간을 기억합니다.' },
+    { n: '03', title: '"이 동작, 제대로 하고 있는 걸까?"', body: '영상을 보고, 화면을 끈 채 혼자 해 본 뒤 인증을 남깁니다. 남겨 주신 인증은 직접 보고 피드백을 드립니다. 따라 하기만 하던 동작이, 어디에 힘이 들어가는지 아는 동작이 됩니다.' },
+    { n: '04', title: '"끝나면 또 다른 영상 찾아야 하나?"', body: '마친 날은 연습 바구니에 모여, 언제든 다시 꺼내 할 수 있습니다. 프로그램이 끝나도 혼자 할 수 있는 운동이 남습니다.' },
   ]
   const [step, setStep] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -302,18 +443,29 @@ function MethodDemo({ productTitle, dayTitle, movementName, practice }: { produc
           </div>
           <div className="device-shot" key={step}>
           {step === 0 && (
-            <div className="shot">
-              <p className="shot-app">시작일</p>
-              <h3>{productTitle}</h3>
-              <p className="shot-help">구매일부터 7일 안에 고릅니다</p>
-              <div className="shot-dates">
-                <span>오늘</span>
-                <span className="on">내일</span>
-                <span>모레</span>
+            <div className="shot shot-chat">
+              <header className="kakao-bar">
+                <span className="kakao-back" aria-hidden="true" />
+                <span className="kakao-avatar" aria-hidden="true">바</span>
+                <strong>바디문해력</strong>
+                <em>채널</em>
+              </header>
+              <div className="kakao-thread">
+                <div className="kakao-row">
+                  <span className="kakao-avatar" aria-hidden="true">바</span>
+                  <div>
+                    <p className="kakao-name">바디문해력</p>
+                    <article className="alim">
+                      <small>알림톡</small>
+                      <strong>오늘의 운동이 도착했어요</strong>
+                      <p>{productTitle}</p>
+                      <p>오늘 할 동작 하나를 보냈어요. 고르지 않고 바로 시작하세요.</p>
+                      <span>오늘 운동하기</span>
+                    </article>
+                    <time>오전 7:30</time>
+                  </div>
+                </div>
               </div>
-              <p className="shot-help">알림 시간</p>
-              <div className="shot-time">오전 7:30</div>
-              <div className="shot-cta">이 날로 시작하기</div>
             </div>
           )}
           {step === 1 && (
@@ -331,10 +483,10 @@ function MethodDemo({ productTitle, dayTitle, movementName, practice }: { produc
                     <p className="kakao-name">바디문해력</p>
                     <article className="alim">
                       <small>알림톡</small>
-                      <strong>오늘의 운동이 도착했어요</strong>
+                      <strong>오늘 운동, 잊으셨나요?</strong>
                       <p>{productTitle}</p>
-                      <p>오늘 일차가 열렸어요. 놓친 날이 있으면 그 운동부터 이어집니다.</p>
-                      <span>오늘 시작하기</span>
+                      <p>정한 시간에 다시 한 번 알려 드려요.</p>
+                      <span>지금 시작하기</span>
                     </article>
                     <time>오전 7:30</time>
                   </div>
@@ -347,18 +499,19 @@ function MethodDemo({ productTitle, dayTitle, movementName, practice }: { produc
               <p className="shot-app">1일차</p>
               <h3>{dayTitle}</h3>
               <p className="shot-help">영상 · {movementName}</p>
-              <div className="shot-video"><span>▶</span>끝까지 보면 다음으로</div>
-              <div className="shot-cta">다음</div>
+              <div className="shot-video"><span>▶</span>보고, 화면을 끈 채 혼자</div>
+              <div className="shot-check">인증을 남겼어요.</div>
+              <div className="shot-cta">피드백 받기</div>
             </div>
           )}
           {step === 3 && (
             <div className="shot">
-              <p className="shot-app">직접 따라 하기</p>
+              <p className="shot-app">연습 바구니</p>
               <h3>{movementName}</h3>
               <p className="shot-help">{practice}</p>
-              <div className="shot-check">이 동작을 직접 해봤어요.</div>
-              <p className="shot-help">마친 뒤에는 연습 바구니에서 다시 할 수 있어요.</p>
-              <div className="shot-cta">다음</div>
+              <div className="shot-check">마친 날이 여기에 모여 있어요.</div>
+              <p className="shot-help">프로그램이 끝나도 언제든 다시 할 수 있어요.</p>
+              <div className="shot-cta">다시 해 보기</div>
             </div>
           )}
           </div>

@@ -61,7 +61,27 @@ function hydrateProducts(db: DB): DB {
     '몸이 하는 말을\n이제 알아듣습니다.',
     '오늘의 운동이\n몸을 조금씩 바꿉니다.',
   ]
-  if (!db.content.site.heroLead || staleHero.includes(db.content.site.heroTitle)) {
+  if (db.content.site.banner === '매일 하나의 운동이 카톡으로 도착합니다') {
+    db.content.site.banner = seeded.content.site.banner
+  }
+  if (db.content.site.heroEyebrow === '운동으로 조금씩 바뀌는 하루') {
+    db.content.site.heroEyebrow = seeded.content.site.heroEyebrow
+  }
+  if (db.content.site.heroTitle === '변화는 스스로 만들어가지만,\n그 과정까지 혼자일 필요는 없습니다.') {
+    db.content.site.heroTitle = seeded.content.site.heroTitle
+  }
+  const staleSubtitle = [
+    '다들 이번엔 진짜 해 보려고 시작합니다. 그런데 혼자서는 얼마 안 가 멈추게 됩니다. 그 고비를 혼자 넘지 않도록, 오늘 할 운동을 매일 카톡으로 챙겨 드립니다.',
+    '다들 이번엔 진짜 해 보려고 시작하죠. 그런데 혼자선 얼마 안 가 멈추게 돼요. 그래서 오늘 할 운동을 매일 카톡으로 챙겨 드려요.',
+    '매일 전달되는 운동 영상과 실천 인증을 통해 당신의 일상에 함께합니다. 작은 움직임부터 시작해 자신의 몸을 이해하고, 돌보는 일이 자연스러운 일상이 될 수 있도록 돕습니다.',
+  ]
+  if (staleSubtitle.includes(db.content.site.heroSubtitle)) {
+    db.content.site.heroSubtitle = seeded.content.site.heroSubtitle
+  }
+  if (db.content.site.heroLead === '당신의 작은 실천에 함께하는, 바디문해력') {
+    db.content.site.heroLead = ''
+  }
+  if (db.content.site.heroLead == null || staleHero.includes(db.content.site.heroTitle)) {
     db.content.site = {
       ...seeded.content.site,
       contactEmail: db.content.site.contactEmail,

@@ -25,12 +25,13 @@ export function MarketingShell() {
 
   return (
     <>
-      <div className="top-banner">
-        {db.content.site.banner}
-        <button type="button" onClick={() => (user ? navigate('/me') : openAuth('/me'))}>
-          {user ? '내 운동' : '운동 시작'}
-        </button>
-      </div>
+      {!user && (
+        <div className="top-banner">
+          <button className="banner-kakao" type="button" onClick={() => openAuth('/me')}>
+            카카오로 3초만에 가입하기
+          </button>
+        </div>
+      )}
       <header className="header">
         <button className="brand" type="button" onClick={() => navigate('/')}>바디문해력</button>
         <nav className={open ? 'nav open' : 'nav'}>
