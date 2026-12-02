@@ -3,6 +3,8 @@ export type CouponType = 'percent' | 'amount'
 export type OrderStatus = 'paid' | 'refunded'
 export type NoticeKind = 'daily' | 'remind-start' | 'done'
 
+export type ProofKind = 'check' | 'note' | 'count' | 'photo'
+
 export interface Movement {
   id: string
   name: string
@@ -11,10 +13,19 @@ export interface Movement {
   practice: string
 }
 
+export interface ProofTemplate {
+  id: string
+  name: string
+  proof: ProofKind
+  label: string
+  hint: string
+}
+
 export interface ChallengeDay {
   day: number
   title: string
   summary: string
+  templateId: string
   movements: Movement[]
 }
 
@@ -69,6 +80,7 @@ export interface Content {
   categories: string[]
   products: Product[]
   coupons: Coupon[]
+  templates: ProofTemplate[]
   site: SiteContent
 }
 

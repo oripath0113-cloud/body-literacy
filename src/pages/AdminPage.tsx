@@ -3,12 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { assetUrl } from '../lib/media'
 import { formatPhone, koDate, won } from '../lib/rules'
 import { blankCoupon, blankProduct, useStore } from '../store'
-import type { Coupon, Faq, Product } from '../types'
+import type { Coupon, Faq, Product, ProofKind, ProofTemplate } from '../types'
 
 const NAV_GROUPS = [
   { label: '현황', items: [['dashboard', '대시보드']] },
   { label: '고객', items: [['members', '회원 DB']] },
-  { label: '판매', items: [['products', '챌린지'], ['orders', '주문'], ['coupons', '쿠폰']] },
+  { label: '판매', items: [['products', '챌린지'], ['templates', '인증 템플릿'], ['orders', '주문'], ['coupons', '쿠폰']] },
   { label: '알림', items: [['alerts', '알림톡']] },
   { label: '사이트', items: [['site', '사이트 문구'], ['settings', '설정']] },
 ] as const
@@ -76,6 +76,7 @@ function Console() {
         {section === 'products' && <Products />}
         {section === 'product' && productId && <ProductEditor key={productId} productId={productId} />}
         {section === 'orders' && <Orders />}
+        {section === 'templates' && <Templates />}
         {section === 'coupons' && <Coupons />}
         {section === 'alerts' && <Alerts />}
         {section === 'site' && <SiteEditor />}
@@ -160,7 +161,7 @@ function Members() {
       <h2>몸 기록</h2>
       <button className="btn-line" type="button" onClick={() => download('submissions.csv', toCsv(['이름', '전화', '카테고리', '일차', '메모', '시각'], db.submissions.map((item) => {
         const user = db.users.find((entry) => entry.id === item.userId)
-        return [user?.name ?? '', user?.phone ?? '', item.category, String(item.day), item.note, item.createdAt]
+        return [user?.name ?? '', user?.phone ?? '', item.category, String(item.day), item.note.startsWith('data:image') ? '사진' : item.note, item.createdAt]
       })))}>제출 CSV</button>
       <div className="table-wrap" style={{ marginTop: 12 }}>
         <table>
@@ -171,7 +172,7 @@ function Members() {
                 <td>{db.users.find((user) => user.id === item.userId)?.name}</td>
                 <td>{item.category}</td>
                 <td>{item.day}</td>
-                <td>{item.note || '-'}</td>
+                <td>{item.note.startsWith('data:image') ? <img className="proof-shot" src={item.note} alt="인증 사진" /> : (item.note || '-')}</td>
               </tr>
             ))}
           </tbody>
@@ -301,6 +302,14 @@ function ProductEditor({ productId }: { productId: string }) {
           </div>
           <label className="field"><span>동작 묶음 이름</span><input value={day.title} onChange={(event) => updateDay(dayIndex, { title: event.target.value })} /></label>
           <label className="field"><span>한 줄 요약</span><input value={day.summary} onChange={(event) => updateDay(dayIndex, { summary: event.target.value })} /></label>
+          <label className="field">
+            <span>인증 템플릿</span>
+            <select value={day.templateId || db.content.templates[0]?.id || ''} onChange={(event) => updateDay(dayIndex, { templateId: event.target.value })}>
+              {db.content.templates.map((template) => (
+                <option key={template.id} value={template.id}>{template.name === proofLabel(template.proof) ? template.name : `${template.name} · ${proofLabel(template.proof)}`}</option>
+              ))}
+            </select>
+          </label>
           {day.movements.map((movement, movementIndex) => (
             <div key={movement.id} className="panel" style={{ marginTop: 10 }}>
               <label className="field"><span>동작 이름</span><input value={movement.name} onChange={(event) => updateMovement(dayIndex, movementIndex, { name: event.target.value })} /></label>
@@ -313,7 +322,7 @@ function ProductEditor({ productId }: { productId: string }) {
           <button className="btn-line" type="button" style={{ marginTop: 8 }} onClick={() => updateDay(dayIndex, { movements: [...day.movements, { id: `m_${Date.now()}`, name: '새 동작', videoUrl: '', description: '', practice: '' }] })}>동작 추가</button>
         </section>
       ))}
-      <button className="btn-line" type="button" onClick={() => patch({ days: [...draft.days, { day: draft.days.length + 1, title: `${draft.days.length + 1}일차`, summary: '', movements: [{ id: `m_${Date.now()}`, name: '오늘의 동작', videoUrl: '', description: '', practice: '' }] }] })}>일차 추가</button>
+      <button className="btn-line" type="button" onClick={() => patch({ days: [...draft.days, { day: draft.days.length + 1, title: `${draft.days.length + 1}일차`, summary: '', templateId: db.content.templates[0]?.id ?? 'tpl-check', movements: [{ id: `m_${Date.now()}`, name: '오늘의 동작', videoUrl: '', description: '', practice: '' }] }] })}>일차 추가</button>
       {message && <p className={message === '저장했어요. 이 브라우저 판매 화면에 바로 반영돼요.' ? 'ok' : 'error'}>{message}</p>}
       <div className="row-actions">
         <button className="btn-primary" type="button" onClick={() => {
@@ -391,6 +400,67 @@ function Orders() {
             })}
           </tbody>
         </table>
+      </div>
+    </>
+  )
+}
+
+const PROOF_OPTIONS: Array<[ProofKind, string]> = [
+  ['check', '확인 체크'],
+  ['note', '한 줄 기록'],
+  ['count', '반복 횟수'],
+  ['photo', '사진'],
+]
+
+function proofLabel(kind: ProofKind) {
+  return PROOF_OPTIONS.find((item) => item[0] === kind)?.[1] ?? kind
+}
+
+function Templates() {
+  const { db, saveTemplate, deleteTemplate } = useStore()
+  const blank = (): ProofTemplate => ({ id: `tpl_${Date.now()}`, name: '', proof: 'check', label: '', hint: '' })
+  const [draft, setDraft] = useState<ProofTemplate>(blank)
+  const [message, setMessage] = useState('')
+  return (
+    <>
+      <h1 className="serif">인증 템플릿</h1>
+      <p className="muted">챌린지 일차마다 이 목록에서 인증 방식을 고릅니다. 방식은 확인 체크, 한 줄 기록, 반복 횟수, 사진 중에서 고르고, 고객에게 보이는 문구는 템플릿마다 따로 바꿉니다.</p>
+      <div className="panel editor">
+        <label className="field"><span>템플릿 이름</span><input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label className="field">
+          <span>인증 방식</span>
+          <select value={draft.proof} onChange={(event) => setDraft({ ...draft, proof: event.target.value as ProofKind })}>
+            {PROOF_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>고객에게 보일 문구</span><input value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} /></label>
+        <label className="field"><span>안내 문장</span><textarea value={draft.hint} onChange={(event) => setDraft({ ...draft, hint: event.target.value })} /></label>
+        {message && <p className={message === '저장했어요.' ? 'ok' : 'error'}>{message}</p>}
+        <div className="row-actions">
+          <button className="btn-primary" type="button" onClick={() => {
+            const result = saveTemplate(draft)
+            setMessage(result.ok ? '저장했어요.' : result.error)
+            if (result.ok) setDraft(blank())
+          }}>템플릿 저장</button>
+          <button className="btn-line" type="button" onClick={() => setDraft(blank())}>새로 만들기</button>
+        </div>
+      </div>
+      <div className="cards" style={{ marginTop: 16 }}>
+        {db.content.templates.map((template) => (
+          <article className="member-card" key={template.id}>
+            <span className="pill">{proofLabel(template.proof)}</span>
+            <h3>{template.name}</h3>
+            <p>{template.label}</p>
+            <p className="muted">{template.hint}</p>
+            <div className="row-actions">
+              <button className="btn-line" type="button" onClick={() => { setDraft(template); setMessage('') }}>수정</button>
+              <button className="btn-danger" type="button" onClick={() => {
+                const result = deleteTemplate(template.id)
+                setMessage(result.ok ? '저장했어요.' : result.error)
+              }}>삭제</button>
+            </div>
+          </article>
+        ))}
       </div>
     </>
   )

@@ -91,8 +91,8 @@ test('alimtalk sends the unfinished day again the next morning', () => {
     tags: [],
     updatedAt: '2026-11-29T09:00',
     days: [
-      { day: 1, title: '첫째', summary: '', movements: [] },
-      { day: 2, title: '둘째', summary: '', movements: [] },
+      { day: 1, title: '첫째', summary: '', templateId: 'tpl-check', movements: [] },
+      { day: 2, title: '둘째', summary: '', templateId: 'tpl-note', movements: [] },
     ],
   }
   const order: Order = {

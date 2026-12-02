@@ -258,8 +258,8 @@ function EnrollmentCard({
     note = '모든 일차를 마쳤어요. 연습 바구니에서 다시 볼 수 있어요.'
   } else if (access === 'ready' && next) {
     note = late ? `놓친 ${next}일차부터 다시 열렸어요. 그 다음 날은 오늘을 마친 뒤로 밀려요.` : `${next}일차를 시작할 수 있어요. 동작 이름은 시작 후에 보여요.`
-    action = '오늘 시작하기'
-    href = `/play/${enrollment.id}/${next}`
+    action = '오늘 운동하기'
+    href = `/go/${enrollment.id}`
   } else if (access === 'waiting') {
     note = '오늘은 이미 일차를 마쳤어요. 다음 날은 내일 열려요.'
   }
@@ -381,8 +381,9 @@ export function GoPage() {
   const { enrollmentId = '' } = useParams()
   const navigate = useNavigate()
   const { db, user, today, openAuth, markEnrollmentRead } = useStore()
-
   const asked = useRef(false)
+  const enrollment = db.enrollments.find((item) => item.id === enrollmentId && item.userId === user?.id)
+  const product = db.content.products.find((item) => item.id === enrollment?.productId)
 
   useEffect(() => {
     if (!user) {
@@ -392,27 +393,77 @@ export function GoPage() {
       }
       return
     }
-    const enrollment = db.enrollments.find((item) => item.id === enrollmentId && item.userId === user.id)
-    if (!enrollment) {
+    if (!enrollment || !product) {
       navigate('/me', { replace: true })
       return
     }
-    const product = db.content.products.find((item) => item.id === enrollment.productId)
-    if (!product) return
+    markEnrollmentRead(enrollment.id)
     const map = enrollmentCompleted(enrollment)
     const next = nextIncompleteDay(map, product.days.length)
-    markEnrollmentRead(enrollment.id)
     if (next == null) {
       navigate(`/basket/${enrollment.id}`, { replace: true })
       return
     }
     const access = dayAccess({ startDate: enrollment.startDate, completed: map, duration: product.days.length, today }, next)
-    if (access === 'ready') navigate(`/play/${enrollment.id}/${next}`, { replace: true })
-    else if (access === 'needs-start') navigate(`/start/${enrollment.id}`, { replace: true })
-    else navigate('/me', { replace: true })
-  }, [user, enrollmentId, today, db.enrollments, db.content.products, navigate, openAuth, markEnrollmentRead])
+    if (access === 'needs-start') navigate(`/start/${enrollment.id}`, { replace: true })
+    else if (access !== 'ready') navigate('/me', { replace: true })
+  }, [user, enrollment, product, enrollmentId, today, navigate, openAuth, markEnrollmentRead])
 
-  return <p className="center-note">오늘의 챌린지로 들어가는 중이에요.</p>
+  if (!user || !enrollment || !product) return <p className="center-note">오늘의 운동으로 들어가는 중이에요.</p>
+
+  const map = enrollmentCompleted(enrollment)
+  const next = nextIncompleteDay(map, product.days.length)
+  const day = product.days.find((item) => item.day === next)
+  const access = next ? dayAccess({ startDate: enrollment.startDate, completed: map, duration: product.days.length, today }, next) : 'invalid'
+  if (!day || access !== 'ready') return <p className="center-note">오늘의 운동으로 들어가는 중이에요.</p>
+
+  const done = Object.keys(map).length
+  const movement = day.movements[0]
+  const template = db.content.templates.find((item) => item.id === day.templateId)
+
+  return (
+    <main className="app-bg">
+      <div className="app-col">
+        <header className="player-top">
+          <strong>바디문해력</strong>
+          <button className="text-btn" type="button" onClick={() => navigate('/me')}>메인</button>
+        </header>
+        <div className="arrive">
+          <p className="arrive-date">{koDate(today)} · {day.day}일차</p>
+          <h1>{user.name}님, 오늘의 운동이 도착했어요</h1>
+          <article className="arrive-card">
+            <div className="arrive-card-top">
+              <div>
+                <b>{product.title}</b>
+                <span className="step-chip">Day {day.day} · {template?.name ?? '오늘의 인증'}</span>
+              </div>
+              <em>{done}/{product.days.length}</em>
+            </div>
+            <h2>{day.title}</h2>
+            <p>{movement?.description || day.summary}</p>
+            <p className="muted">{day.summary}</p>
+            <div className="day-dots">
+              {product.days.map((item) => {
+                const state = item.day === day.day ? 'today' : map[item.day] ? 'done' : 'locked'
+                return (
+                  <button
+                    key={item.day}
+                    type="button"
+                    className={`day-dot ${state}`}
+                    disabled={state === 'locked'}
+                    onClick={() => navigate(state === 'done' ? `/play/${enrollment.id}/${item.day}` : `/play/${enrollment.id}/${day.day}`)}
+                  >
+                    {item.day}
+                  </button>
+                )
+              })}
+            </div>
+            <button className="btn-primary full" type="button" onClick={() => navigate(`/play/${enrollment.id}/${day.day}`)}>오늘 운동하기</button>
+          </article>
+        </div>
+      </div>
+    </main>
+  )
 }
 
 function addDay(iso: string) {

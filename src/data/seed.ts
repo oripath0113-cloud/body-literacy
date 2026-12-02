@@ -1,4 +1,4 @@
-import type { ChallengeDay, Content, DB, Settings } from '../types'
+import type { ChallengeDay, Content, DB, ProofTemplate, Settings } from '../types'
 
 const BOX = 'https://www.youtube.com/watch?v=tEmt1Znux58'
 const SIGH = 'https://www.youtube.com/watch?v=rBdhqBGqiMc'
@@ -17,6 +17,7 @@ function day(
     day: n,
     title,
     summary,
+    templateId: 'tpl-check',
     movements: moves.map(([name, videoUrl, description, practice], index) => ({
       id: `d${n}m${index + 1}`,
       name,
@@ -25,6 +26,20 @@ function day(
       practice,
     })),
   }
+}
+
+export const proofTemplates: ProofTemplate[] = [
+  { id: 'tpl-check', name: '확인 체크', proof: 'check', label: '이 동작을 직접 해봤어요.', hint: '영상을 본 뒤 혼자 해보고 체크하면 오늘이 끝나요.' },
+  { id: 'tpl-note', name: '몸의 한 줄', proof: 'note', label: '오늘 몸의 느낌', hint: '숨, 무게, 아직 무거운 곳을 한 줄로 남겨요.' },
+  { id: 'tpl-count', name: '반복 횟수', proof: 'count', label: '실제로 반복한 횟수', hint: '영상 없이 해본 횟수를 숫자로 남겨요.' },
+  { id: 'tpl-photo', name: '사진 인증', proof: 'photo', label: '오늘의 인증 사진', hint: '자세나 공간이 보이게 한 장 올리면 오늘이 끝나요.' },
+]
+
+const proofCycle = proofTemplates.map((item) => item.id)
+function assignProofs(days: ChallengeDay[]) {
+  days.forEach((day, index) => {
+    day.templateId = proofCycle[index % proofCycle.length]
+  })
 }
 
 const breathDays: ChallengeDay[] = [
@@ -302,6 +317,10 @@ export const defaultSettings = {
   doneTemplate: '{name}님, {product}를 모두 마쳤어요.\n지난 회차는 연습 바구니에서 다시 볼 수 있어요.',
 } satisfies Settings
 
+assignProofs(breathDays)
+assignProofs(heelDays)
+assignProofs(shoulderDays)
+
 export const defaultContent: Content = {
   categories: ['호흡', '순환', '자세', '수면'],
   coupons: [
@@ -328,6 +347,7 @@ export const defaultContent: Content = {
       productIds: ['p-heel'],
     },
   ],
+  templates: proofTemplates,
   products: [
     {
       id: 'p-breath',

@@ -16,7 +16,7 @@ import {
   startChoices,
   todayLocal,
 } from './lib/rules'
-import type { Coupon, DB, Lead, Product, User } from './types'
+import type { Coupon, DB, Lead, Product, ProofTemplate, User } from './types'
 
 const KEY = 'bodyliteracy.db.v1'
 
@@ -53,9 +53,24 @@ function loadDB(): DB {
 
 function hydrateProducts(db: DB): DB {
   const seeded = createSeed()
+  const known = new Set((db.content.templates ?? []).map((item) => item.id))
+  for (const template of seeded.content.templates) {
+    if (!known.has(template.id)) {
+      db.content.templates = [...(db.content.templates ?? []), template]
+      known.add(template.id)
+    }
+  }
+  if (!db.content.templates?.length) db.content.templates = seeded.content.templates
+  const fallback = db.content.templates[0]?.id ?? 'tpl-check'
   db.content.products = db.content.products.map((product) => {
     const fresh = seeded.content.products.find((item) => item.id === product.id)
-    if (!fresh) return { ...product, imageUrl: product.imageUrl ?? '' }
+    if (!fresh) {
+      return {
+        ...product,
+        imageUrl: product.imageUrl ?? '',
+        days: product.days.map((day) => ({ ...day, templateId: known.has(day.templateId) ? day.templateId : fallback })),
+      }
+    }
     const staleTitle = [
       '하이힐을 신은 날을 위한 10일 붓기',
       '책상 앞에서 굳은 어깨 7일',
@@ -65,7 +80,7 @@ function hydrateProducts(db: DB): DB {
       '신은 시간은 길어지고, 발목이 먼저 지칩니다.',
       '고개는 화면 쪽으로, 어깨는 귀 쪽으로.',
     ]
-    const staleSubtitle = [
+    const staleCardSubtitle = [
       '종아리, 발목, 발바닥을 비우는 순환 챌린지',
       '퇴근 후 목과 어깨를 제자리에 두는 짧은 챌린지',
     ]
@@ -74,8 +89,12 @@ function hydrateProducts(db: DB): DB {
       imageUrl: product.imageUrl || fresh.imageUrl,
       title: staleTitle.includes(product.title) ? fresh.title : product.title,
       quote: staleQuote.includes(product.quote) ? fresh.quote : product.quote,
-      subtitle: staleSubtitle.includes(product.subtitle) ? fresh.subtitle : product.subtitle,
+      subtitle: staleCardSubtitle.includes(product.subtitle) ? fresh.subtitle : product.subtitle,
       tags: product.id === fresh.id && (product.tags.join() === '집중,수험,호흡' || product.tags.join() === '붓기,발목,순환') ? fresh.tags : product.tags,
+      days: product.days.map((day, index) => ({
+        ...day,
+        templateId: known.has(day.templateId) ? day.templateId : fresh.days[index]?.templateId ?? fallback,
+      })),
     }
   })
   const staleHero = [
@@ -166,6 +185,8 @@ interface StoreValue {
   deleteProduct: (id: string) => Result
   saveCoupon: (coupon: Coupon) => Result
   deleteCoupon: (id: string) => Result
+  saveTemplate: (template: ProofTemplate) => Result
+  deleteTemplate: (id: string) => Result
   saveSite: (patch: Partial<DB['content']['site']> & { categories?: string[] }) => void
   saveSettings: (patch: Partial<DB['settings']>) => void
   extendDeadline: (enrollmentId: string, deadline: string) => Result
@@ -597,6 +618,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         return { ok: true }
       },
+      saveTemplate: (template) => {
+        if (!template.name.trim()) return { ok: false, error: '템플릿 이름을 입력해 주세요.' }
+        if (!template.label.trim()) return { ok: false, error: '고객에게 보일 문구를 입력해 주세요.' }
+        commit((draft) => {
+          const next = { ...template, name: template.name.trim(), label: template.label.trim(), hint: template.hint.trim() }
+          const index = draft.content.templates.findIndex((item) => item.id === template.id)
+          if (index >= 0) draft.content.templates[index] = next
+          else draft.content.templates.push(next)
+        })
+        return { ok: true }
+      },
+      deleteTemplate: (id) => {
+        const used = ref.current.content.products.some((product) => product.days.some((day) => day.templateId === id))
+        if (used) return { ok: false, error: '이 템플릿을 쓰는 일차가 있어요. 먼저 다른 템플릿으로 바꿔 주세요.' }
+        if (ref.current.content.templates.length <= 1) return { ok: false, error: '템플릿은 하나 이상 남겨 주세요.' }
+        commit((draft) => {
+          draft.content.templates = draft.content.templates.filter((item) => item.id !== id)
+        })
+        return { ok: true }
+      },
       saveSite: (patch) => {
         commit((draft) => {
           const { categories, ...site } = patch
@@ -641,9 +682,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (parsed.version !== 1 || !parsed.content?.products || !parsed.settings) {
             return { ok: false, error: '바디문해력 데이터 파일이 아니에요.' }
           }
-          localStorage.setItem(KEY, JSON.stringify(parsed))
-          ref.current = parsed
-          setDb(parsed)
+          const next = hydrateProducts(parsed)
+          localStorage.setItem(KEY, JSON.stringify(next))
+          ref.current = next
+          setDb(next)
           return { ok: true }
         } catch {
           return { ok: false, error: '파일을 읽지 못했어요.' }
@@ -692,6 +734,7 @@ export function blankProduct(): Product {
         day: 1,
         title: '1일차',
         summary: '',
+        templateId: 'tpl-check',
         movements: [
           {
             id: uid('m'),

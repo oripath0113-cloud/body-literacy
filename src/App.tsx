@@ -23,9 +23,9 @@ export function App() {
           <Route path="/start/:enrollmentId" element={<SchedulePage />} />
           <Route path="/basket/:enrollmentId" element={<BasketPage />} />
         </Route>
+        <Route path="/go/:enrollmentId" element={<GoPage />} />
         <Route path="/play/:enrollmentId/:day" element={<PlayerPage />} />
         <Route path="/preview/:productId/:day" element={<PlayerPage preview />} />
-        <Route path="/go/:enrollmentId" element={<GoPage />} />
         <Route path="/admin/*" element={<AdminPage />} />
         <Route
           path="*"

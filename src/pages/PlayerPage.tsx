@@ -3,14 +3,12 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { VideoGate } from '../components/VideoGate'
 import { dayAccess, enrollmentCompleted, nextIncompleteDay } from '../lib/rules'
 import { useStore } from '../store'
-import type { ChallengeDay, Product } from '../types'
+import type { ChallengeDay, Product, ProofTemplate } from '../types'
 
 type Step =
-  | { kind: 'cover' }
-  | { kind: 'plan' }
   | { kind: 'video'; index: number }
   | { kind: 'practice'; index: number }
-  | { kind: 'submit' }
+  | { kind: 'proof' }
 
 export function PlayerPage({ preview = false }: { preview?: boolean }) {
   const params = useParams()
@@ -33,6 +31,7 @@ export function PlayerPage({ preview = false }: { preview?: boolean }) {
     if (!product || !day) return <main className="center-note">일차를 찾지 못했어요.</main>
     return (
       <Runner
+        key={`${product.id}-${day.day}-preview`}
         product={product}
         day={day}
         practice={false}
@@ -83,6 +82,7 @@ export function PlayerPage({ preview = false }: { preview?: boolean }) {
 
   return (
     <Runner
+      key={`${enrollment.id}-${day.day}-${practice ? 'practice' : 'live'}`}
       product={product}
       day={day}
       practice={practice}
@@ -90,7 +90,7 @@ export function PlayerPage({ preview = false }: { preview?: boolean }) {
         if (practice) return { ok: true as const }
         return completeDay(enrollment.id, day.day, note)
       }}
-      onClose={() => navigate(practice ? `/basket/${enrollment.id}` : '/me')}
+      onClose={() => navigate(practice ? `/basket/${enrollment.id}` : `/go/${enrollment.id}`)}
       basketHref={practice ? undefined : `/basket/${enrollment.id}`}
       finalDay={nextIncompleteDay({ ...map, [day.day]: today }, product.days.length) == null}
     />
@@ -117,20 +117,24 @@ function Runner({
   finalDay?: boolean
 }) {
   const navigate = useNavigate()
+  const { db } = useStore()
   const steps = useMemo(() => buildSteps(day, practice), [day, practice])
+  const template = useMemo(() => resolveTemplate(db.content.templates, day.templateId), [db.content.templates, day.templateId])
   const [index, setIndex] = useState(0)
   const [watched, setWatched] = useState<string[]>([])
-  const [checked, setChecked] = useState<string[]>([])
   const [note, setNote] = useState('')
+  const [count, setCount] = useState('')
+  const [photo, setPhoto] = useState('')
+  const [checked, setChecked] = useState(false)
   const [error, setError] = useState('')
   const [finished, setFinished] = useState(false)
   const step = steps[index]
-  const movement = step && (step.kind === 'video' || step.kind === 'practice') ? day.movements[step.index] : undefined
+  const movement = step && step.kind !== 'proof' ? day.movements[step.index] : undefined
 
   const canNext = (() => {
     if (!step) return false
     if (step.kind === 'video' && movement && !preview && !practice && !watched.includes(movement.id)) return false
-    if (step.kind === 'practice' && movement && !preview && !practice && !checked.includes(movement.id)) return false
+    if (step.kind === 'proof' && !preview && !practice) return proofReady(template, { note, count, photo, checked })
     return true
   })()
 
@@ -162,82 +166,61 @@ function Runner({
     <main className="app-bg">
       <div className="app-col">
         <header className="player-top">
-          <strong>{practice ? '연습' : preview ? '미리보기' : `${day.day}일차`} · {index + 1}/{steps.length}</strong>
-          <button className="text-btn" type="button" onClick={onClose ?? (() => navigate('/me'))}>닫기</button>
+          <button className="text-btn" type="button" onClick={onClose ?? (() => navigate('/me'))}>‹</button>
+          <strong>{product.title} · Day {day.day}</strong>
+          <span />
         </header>
+        <div className="step-bars" aria-hidden>
+          {steps.map((item, itemIndex) => <span key={`${item.kind}-${itemIndex}`} className={itemIndex <= index ? 'on' : ''} />)}
+        </div>
         <div className="player-body">
           {preview && <p className="note">관리자 미리보기라 영상 시청 제한 없이 순서를 확인할 수 있어요.</p>}
-          {step.kind === 'cover' && (
-            <>
-              <p className="eyebrow">{product.title}</p>
-              <h1>{day.day}일차</h1>
-              <p className="muted">시작하기를 누르면 오늘 동작의 이름과 순서가 열려요.</p>
-            </>
-          )}
-          {step.kind === 'plan' && (
-            <>
-              <p className="eyebrow">{day.day}일차</p>
-              <h1>{day.title}</h1>
-              <p className="muted">{day.summary}</p>
-              <ol className="order">
-                {orderOf(day, practice).map((item, itemIndex) => (
-                  <li key={item}><span className="num">{itemIndex + 1}</span><span>{item}</span></li>
-                ))}
-              </ol>
-            </>
-          )}
+          <p className="step-chip">{index + 1} · {stepLabel(step)}</p>
           {step.kind === 'video' && movement && (
             <>
-              <p className="eyebrow">영상</p>
               <h1>{movement.name}</h1>
+              <p className="muted">{day.summary}</p>
               <VideoGate
                 url={movement.videoUrl}
                 enforce={!preview && !practice && !watched.includes(movement.id)}
                 onWatched={() => setWatched((current) => current.includes(movement.id) ? current : [...current, movement.id])}
               />
-              <p className="muted" style={{ marginTop: 16 }}>{movement.description}</p>
+              <p className="lesson">{movement.description}</p>
             </>
           )}
           {step.kind === 'practice' && movement && (
             <>
-              <p className="eyebrow">직접 따라 하기</p>
-              <h1>{movement.name}</h1>
-              <p className="muted">{movement.practice}</p>
-              {!practice && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={checked.includes(movement.id)}
-                    onChange={(event) => {
-                      setChecked((current) => event.target.checked ? [...current, movement.id] : current.filter((id) => id !== movement.id))
-                    }}
-                  />
-                  <span>이 동작을 직접 해봤어요.</span>
-                </label>
-              )}
+              <h1>직접 해보기</h1>
+              <p className="lesson">{movement.practice}</p>
+              <p className="note">영상을 멈추고, 방금 본 동작을 혼자 해보세요. 다 한 뒤에 다음으로 넘어가면 됩니다.</p>
             </>
           )}
-          {step.kind === 'submit' && (
-            <>
-              <p className="eyebrow">제출</p>
-              <h1>오늘을 마칠게요.</h1>
-              <label className="field">
-                <span>오늘 몸의 느낌 (선택)</span>
-                <textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="숨이 편해졌는지, 어디가 아직 무거운지 한 줄이면 충분해요." />
-              </label>
-            </>
+          {step.kind === 'proof' && (
+            <ProofStep
+              template={template}
+              note={note}
+              count={count}
+              photo={photo}
+              checked={checked}
+              onNote={setNote}
+              onCount={setCount}
+              onPhoto={setPhoto}
+              onChecked={setChecked}
+            />
           )}
           {error && <p className="error">{error}</p>}
         </div>
         <div className="player-dock">
-          <button className="btn-line" type="button" disabled={index === 0} onClick={() => setIndex((value) => Math.max(0, value - 1))}>이전</button>
+          {index > 0 && (
+            <button className="btn-line" type="button" onClick={() => setIndex((value) => Math.max(0, value - 1))}>이전</button>
+          )}
           <button
             className="btn-primary"
             type="button"
             disabled={!canNext}
             onClick={() => {
-              if (step.kind === 'submit') {
-                const result = onDone?.(note) ?? { ok: true as const }
+              if (step.kind === 'proof') {
+                const result = onDone?.(proofValue(template, { note, count, photo, checked })) ?? { ok: true as const }
                 if (!result.ok) {
                   setError(result.error)
                   return
@@ -252,7 +235,7 @@ function Runner({
               setIndex((value) => Math.min(steps.length - 1, value + 1))
             }}
           >
-            {step.kind === 'cover' ? '시작하기' : step.kind === 'submit' ? '제출하기' : index === steps.length - 1 && practice ? '연습 마치기' : '다음'}
+            {step.kind === 'proof' ? '인증하고 완료하기' : index === steps.length - 1 && practice ? '연습 마치기' : '다음'}
           </button>
         </div>
       </div>
@@ -261,23 +244,133 @@ function Runner({
 }
 
 function buildSteps(day: ChallengeDay, practice: boolean): Step[] {
-  const steps: Step[] = practice ? [{ kind: 'plan' }] : [{ kind: 'cover' }, { kind: 'plan' }]
+  const steps: Step[] = []
   day.movements.forEach((_, movementIndex) => {
     steps.push({ kind: 'video', index: movementIndex })
     steps.push({ kind: 'practice', index: movementIndex })
   })
-  if (!practice) steps.push({ kind: 'submit' })
+  if (!practice) steps.push({ kind: 'proof' })
   return steps
 }
 
-function orderOf(day: ChallengeDay, practice: boolean): string[] {
-  const items: string[] = []
-  for (const movement of day.movements) {
-    items.push(`영상 · ${movement.name}`)
-    items.push(`따라 하기 · ${movement.name}`)
+function stepLabel(step: Step) {
+  if (step.kind === 'video') return '오늘의 영상'
+  if (step.kind === 'practice') return '직접 해보기'
+  return '오늘의 인증'
+}
+
+function resolveTemplate(templates: ProofTemplate[], id: string): ProofTemplate {
+  return templates.find((item) => item.id === id) ?? templates[0] ?? {
+    id: 'tpl-check',
+    name: '확인 체크',
+    proof: 'check',
+    label: '이 동작을 직접 해봤어요.',
+    hint: '',
   }
-  if (!practice) items.push('제출')
-  return items
+}
+
+function proofReady(template: ProofTemplate, value: { note: string; count: string; photo: string; checked: boolean }) {
+  if (template.proof === 'check') return value.checked
+  if (template.proof === 'note') return value.note.trim().length > 0
+  if (template.proof === 'count') return Number(value.count) > 0
+  return value.photo.startsWith('data:image')
+}
+
+function proofValue(template: ProofTemplate, value: { note: string; count: string; photo: string; checked: boolean }) {
+  if (template.proof === 'note') return value.note.trim()
+  if (template.proof === 'count') return `${Number(value.count)}회`
+  if (template.proof === 'photo') return value.photo
+  return '확인'
+}
+
+function ProofStep({
+  template,
+  note,
+  count,
+  photo,
+  checked,
+  onNote,
+  onCount,
+  onPhoto,
+  onChecked,
+}: {
+  template: ProofTemplate
+  note: string
+  count: string
+  photo: string
+  checked: boolean
+  onNote: (value: string) => void
+  onCount: (value: string) => void
+  onPhoto: (value: string) => void
+  onChecked: (value: boolean) => void
+}) {
+  return (
+    <>
+      <h1>{template.name}</h1>
+      {template.hint && <p className="lesson">{template.hint}</p>}
+      {template.proof === 'check' && (
+        <label className="check">
+          <input type="checkbox" checked={checked} onChange={(event) => onChecked(event.target.checked)} />
+          <span>{template.label}</span>
+        </label>
+      )}
+      {template.proof === 'note' && (
+        <label className="field">
+          <span>{template.label}</span>
+          <textarea maxLength={1000} value={note} onChange={(event) => onNote(event.target.value)} placeholder="오늘 몸에서 달라진 점을 적어 보세요." />
+          <em className="count-note">{note.length}/1000</em>
+        </label>
+      )}
+      {template.proof === 'count' && (
+        <label className="field">
+          <span>{template.label}</span>
+          <input inputMode="numeric" value={count} onChange={(event) => onCount(event.target.value.replace(/[^\d]/g, ''))} placeholder="예: 6" />
+        </label>
+      )}
+      {template.proof === 'photo' && (
+        <label className="field">
+          <span>{template.label}</span>
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (!file) return
+              void shrinkImage(file).then(onPhoto).catch(() => onPhoto(''))
+            }}
+          />
+          {photo && <img className="proof-shot" src={photo} alt="인증 사진" />}
+        </label>
+      )}
+    </>
+  )
+}
+
+function shrinkImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('read'))
+    reader.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('image'))
+      img.onload = () => {
+        const scale = Math.min(1, 960 / Math.max(img.width, img.height))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(img.width * scale))
+        canvas.height = Math.max(1, Math.round(img.height * scale))
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          reject(new Error('canvas'))
+          return
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.72))
+      }
+      img.src = String(reader.result)
+    }
+    reader.readAsDataURL(file)
+  })
 }
 
 function Blocked({ title, body, onBack, action = '내 챌린지' }: { title: string; body: string; onBack: () => void; action?: string }) {
