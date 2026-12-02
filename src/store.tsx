@@ -53,10 +53,31 @@ function loadDB(): DB {
 
 function hydrateProducts(db: DB): DB {
   const seeded = createSeed()
-  db.content.products = db.content.products.map((product) => ({
-    ...product,
-    imageUrl: product.imageUrl ?? seeded.content.products.find((item) => item.id === product.id)?.imageUrl ?? '',
-  }))
+  db.content.products = db.content.products.map((product) => {
+    const fresh = seeded.content.products.find((item) => item.id === product.id)
+    if (!fresh) return { ...product, imageUrl: product.imageUrl ?? '' }
+    const staleTitle = [
+      '하이힐을 신은 날을 위한 10일 붓기',
+      '책상 앞에서 굳은 어깨 7일',
+    ]
+    const staleQuote = [
+      '숨이 얕아지면, 문장도 시선도 끊깁니다.',
+      '신은 시간은 길어지고, 발목이 먼저 지칩니다.',
+      '고개는 화면 쪽으로, 어깨는 귀 쪽으로.',
+    ]
+    const staleSubtitle = [
+      '종아리, 발목, 발바닥을 비우는 순환 챌린지',
+      '퇴근 후 목과 어깨를 제자리에 두는 짧은 챌린지',
+    ]
+    return {
+      ...product,
+      imageUrl: product.imageUrl || fresh.imageUrl,
+      title: staleTitle.includes(product.title) ? fresh.title : product.title,
+      quote: staleQuote.includes(product.quote) ? fresh.quote : product.quote,
+      subtitle: staleSubtitle.includes(product.subtitle) ? fresh.subtitle : product.subtitle,
+      tags: product.id === fresh.id && (product.tags.join() === '집중,수험,호흡' || product.tags.join() === '붓기,발목,순환') ? fresh.tags : product.tags,
+    }
+  })
   const staleHero = [
     '몸이 하는 말을\n이제 알아듣습니다.',
     '오늘의 운동이\n몸을 조금씩 바꿉니다.',
@@ -71,6 +92,9 @@ function hydrateProducts(db: DB): DB {
     db.content.site.heroTitle = seeded.content.site.heroTitle
   }
   const staleSubtitle = [
+    '다들 이번엔 진짜 해 보려고 시작합니다. 그런데 대부분 안 해도 아무 일 없으니까 얼마 안 가 멈추곤 합니다. 그래서 바디문해력은 매일 카톡으로 오늘 할 운동을 먼저 보냅니다.',
+    '다들 이번엔 진짜 해 보려고 시작합니다. 그런데 대부분 얼마 안 가 멈추게 됩니다. 그 고비를 혼자 넘지 않도록, 오늘 할 운동을 매일 카톡으로 챙겨 드립니다.',
+    '다들 이번엔 진짜 해 보려고 시작합니다. 그런데 대부분 얼마 안 가 멈추게 됩니다.\n그 고비를 혼자 넘지 않도록, 오늘 할 운동을 매일 카톡으로 챙겨 드립니다.',
     '다들 이번엔 진짜 해 보려고 시작합니다. 그런데 혼자서는 얼마 안 가 멈추게 됩니다. 그 고비를 혼자 넘지 않도록, 오늘 할 운동을 매일 카톡으로 챙겨 드립니다.',
     '다들 이번엔 진짜 해 보려고 시작하죠. 그런데 혼자선 얼마 안 가 멈추게 돼요. 그래서 오늘 할 운동을 매일 카톡으로 챙겨 드려요.',
     '매일 전달되는 운동 영상과 실천 인증을 통해 당신의 일상에 함께합니다. 작은 움직임부터 시작해 자신의 몸을 이해하고, 돌보는 일이 자연스러운 일상이 될 수 있도록 돕습니다.',

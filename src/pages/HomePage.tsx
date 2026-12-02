@@ -5,34 +5,53 @@ import { dayAccess, enrollmentCompleted, koDate, nextIncompleteDay, openEnrollme
 import { useStore } from '../store'
 import type { Product } from '../types'
 
-function emphasize(text: string, phrase: string) {
-  const index = text.indexOf(phrase)
-  if (index < 0) return text
-  return (
-    <>
-      {text.slice(0, index)}
-      <em>{phrase}</em>
-      {text.slice(index + phrase.length)}
-    </>
-  )
+function emphasize(text: string, phrase: string | string[]) {
+  const phrases = Array.isArray(phrase) ? phrase : [phrase]
+  const ranges = phrases
+    .map((item) => {
+      const start = text.indexOf(item)
+      return start < 0 ? null : { start, end: start + item.length }
+    })
+    .filter((item): item is { start: number; end: number } => item != null)
+    .sort((a, b) => a.start - b.start)
+  if (ranges.length === 0) return text
+  const nodes = []
+  let cursor = 0
+  for (const range of ranges) {
+    if (range.start < cursor) continue
+    if (range.start > cursor) nodes.push(text.slice(cursor, range.start))
+    nodes.push(<em key={range.start}>{text.slice(range.start, range.end)}</em>)
+    cursor = range.end
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor))
+  return <>{nodes}</>
 }
 
-const fortnight: { week: string; day: string; state: 'done' | 'missed' | 'today' | 'later' | 'finish'; feedback?: boolean }[] = [
-  { week: '월', day: '1일차', state: 'done', feedback: true },
-  { week: '화', day: '2일차', state: 'done', feedback: true },
-  { week: '수', day: '3일차', state: 'done', feedback: true },
+function renderLead(text: string) {
+  const normalized = text.includes('\n') ? text : text.replace('그 고비를', '\n그 고비를')
+  return normalized.split('\n').map((line) => (
+    <span key={line}>
+      {emphasize(line, ['안 해도 아무 일 없으니까', '매일 카톡'])}
+    </span>
+  ))
+}
+
+const fortnight: { week?: string; day: string; state: 'done' | 'missed' | 'today' | 'later' | 'finish' | 'gap'; feedback?: boolean }[] = [
+  { week: '월', day: '1일차', state: 'done' },
+  { week: '화', day: '2일차', state: 'done' },
+  { week: '수', day: '3일차', state: 'done' },
   { week: '목', day: '4일차', state: 'missed' },
-  { week: '금', day: '4일차', state: 'done', feedback: true },
-  { week: '토', day: '5일차', state: 'done', feedback: true },
-  { week: '일', day: '6일차', state: 'done', feedback: true },
-  { week: '월', day: '7일차', state: 'done' },
-  { week: '화', day: '8일차', state: 'done', feedback: true },
+  { week: '금', day: '4일차', state: 'done' },
+  { week: '토', day: '5일차', state: 'done' },
+  { week: '일', day: '6일차', state: 'done' },
+  { week: '월', day: '7일차', state: 'done', feedback: true },
+  { week: '화', day: '8일차', state: 'done' },
   { week: '수', day: '9일차', state: 'today' },
   { week: '목', day: '10일차', state: 'later' },
   { week: '금', day: '11일차', state: 'later' },
   { week: '토', day: '12일차', state: 'later' },
-  { week: '일', day: '13일차', state: 'later' },
-  { week: '월', day: '14일차', state: 'finish' },
+  { day: '···', state: 'gap' },
+  { day: '마지막 날', state: 'finish', feedback: true },
 ]
 
 const savedVideos = [
@@ -77,7 +96,7 @@ const compares: {
   {
     name: '바디문해력',
     scene: 'kakao',
-    quote: '매일 아침 "오늘은 이거 하자"\n카톡 보내 주는 친구가 생겼어요.',
+    quote: '매일 "오늘은 이거 하자"\n카톡 보내 주는 친구가 생겼어요.',
     ours: true,
     rows: [
       { label: '돈은?', value: '한 번 내면 끝이에요', mark: 'good' },
@@ -179,7 +198,7 @@ export function HomePage() {
                 </span>
               ))}
             </h1>
-            <p className="lead">{emphasize(site.heroSubtitle, '매일 카톡')}</p>
+            <p className="lead">{renderLead(site.heroSubtitle)}</p>
             <div className="hero-actions">
               <button className="btn-lime" type="button" onClick={() => document.getElementById('challenges')?.scrollIntoView({ behavior: 'smooth' })}>
                 나에게 필요한 운동 고르기
@@ -226,7 +245,7 @@ export function HomePage() {
 
       <section className="section topic" id="why">
         <div className="wrap-wide">
-          <p className="why-kicker">혼자 해 본 사람은 압니다</p>
+          <p className="why-kicker">혼자 해 본 사람은 알아요</p>
           <h2 className="why-title">
             의지만으로는
             <br />
@@ -235,7 +254,7 @@ export function HomePage() {
           <p className="sub why-intro">
             보다가 멈추는 유튜브, 가는 것부터가 운동인 헬스장. 둘 다 결국 내 의지가 있어야 시작돼요.
             <br />
-            그래서 바디문해력은 의지가 없는 날에도 시작할 수 있게, 오늘 할 동작 하나를 골라 매일 카톡으로 보내 드려요.
+            바디문해력은 의지가 없는 날에도 시작돼요.
           </p>
           <div className="compare-grid">
             {compares.map((item) => (
@@ -278,30 +297,36 @@ export function HomePage() {
 
       <section className="section topic fortnight-section" id="preview">
         <div className="wrap fortnight-wrap">
-          <p className="why-kicker">2주 미리보기</p>
+          <p className="why-kicker">미리보기</p>
           <h2 className="fortnight-title">
             마지막 날엔,
             <br />
-            <em>영상 없이도 할 수 있습니다.</em>
+            <em>영상 없이도 할 수 있어요.</em>
           </h2>
-          <p className="fortnight-lead">빠진 날도 그날부터 다시 이어지고, 마친 날은 전부 내 운동으로 남습니다.</p>
+          <p className="fortnight-lead">빠진 날도 그날부터 다시 이어지고, 마친 날은 전부 내 운동으로 남아요.</p>
           <div className="fortnight-scroll">
             <div className="fortnight">
               {fortnight.map((item, index) => (
                 <article className={`fortnight-day is-${item.state}`} key={`${item.day}-${index}`}>
-                  <span className="fortnight-week">{item.week}</span>
-                  <strong>{item.day}</strong>
-                  {item.state === 'done' && <span className="fortnight-status">✓ 완료</span>}
-                  {item.state === 'missed' && (
-                    <span className="fortnight-status">
-                      놓침
-                      <br />
-                      다음 날 다시
-                    </span>
+                  {item.state === 'gap' ? (
+                    <strong className="fortnight-gap">{item.day}</strong>
+                  ) : (
+                    <>
+                      {item.week && <span className="fortnight-week">{item.week}</span>}
+                      <strong>{item.day}</strong>
+                      {item.state === 'done' && <span className="fortnight-status">✓ 완료</span>}
+                      {item.state === 'missed' && (
+                        <span className="fortnight-status">
+                          놓침
+                          <br />
+                          다음 날 다시
+                        </span>
+                      )}
+                      {item.state === 'today' && <span className="fortnight-status">오늘 7:30</span>}
+                      {item.state === 'finish' && <span className="fortnight-status">완주</span>}
+                      {item.feedback && <span className="fortnight-feedback">피드백</span>}
+                    </>
                   )}
-                  {item.state === 'today' && <span className="fortnight-status">오늘 7:30</span>}
-                  {item.state === 'finish' && <span className="fortnight-status">완주</span>}
-                  {item.feedback && <span className="fortnight-feedback">피드백</span>}
                 </article>
               ))}
             </div>
@@ -311,7 +336,7 @@ export function HomePage() {
             <li><i className="is-feedback" />피드백 받은 날</li>
             <li><i className="is-missed" />놓쳐서 다음 날 다시 온 날</li>
           </ul>
-          <p className="fortnight-note">마친 날은 모두 연습 바구니에 남아, 끝난 뒤에도 다시 할 수 있습니다.</p>
+          <p className="fortnight-note">피드백은 신청하신 분에 한해 적용돼요.</p>
           <button className="fortnight-cta" type="button" onClick={() => document.getElementById('challenges')?.scrollIntoView({ behavior: 'smooth' })}>
             나에게 필요한 운동 고르기
           </button>
@@ -321,8 +346,8 @@ export function HomePage() {
       <section className="section topic" id="challenges">
         <div className="wrap-wide">
           <p className="section-kicker">운동</p>
-          <h2>지금 시작할 수 있는 운동</h2>
-          <p className="sub">하루 하나의 동작으로 이어지는 챌린지입니다. 준비 중인 운동은 열리면 카카오톡으로 알려 드려요.</p>
+          <h2>요즘 어디가 제일 불편해요?</h2>
+          <p className="sub">불편한 곳부터 골라요. 준비 중인 운동은 열리면 카톡으로 알려 드려요.</p>
           <div className="chips" role="tablist" aria-label="운동 분류">
             {categories.map((item) => (
               <button key={item} className={item === category ? 'chip on' : 'chip'} type="button" onClick={() => setCategory(item)}>
@@ -372,10 +397,10 @@ export function HomePage() {
 
 function MethodDemo({ productTitle, dayTitle, movementName, practice }: { productTitle: string; dayTitle: string; movementName: string; practice: string }) {
   const steps = [
-    { n: '01', title: '"오늘은 뭐 하지?"', body: '오늘 할 동작을 카톡으로 보내 드립니다. 고르느라 쓰던 시간이 그대로 운동하는 시간이 됩니다.' },
-    { n: '02', title: '"아, 오늘 운동 깜빡했다."', body: '정한 시간에 먼저 카톡이 오고, 놓치면 한 번 더 알려 드립니다. 몇 주 지나면 알림보다 몸이 먼저 그 시간을 기억합니다.' },
-    { n: '03', title: '"이 동작, 제대로 하고 있는 걸까?"', body: '영상을 보고, 화면을 끈 채 혼자 해 본 뒤 인증을 남깁니다. 남겨 주신 인증은 직접 보고 피드백을 드립니다. 따라 하기만 하던 동작이, 어디에 힘이 들어가는지 아는 동작이 됩니다.' },
-    { n: '04', title: '"끝나면 또 다른 영상 찾아야 하나?"', body: '마친 날은 연습 바구니에 모여, 언제든 다시 꺼내 할 수 있습니다. 프로그램이 끝나도 혼자 할 수 있는 운동이 남습니다.' },
+    { n: '01', title: '"오늘은 그냥 넘길까?"', body: '그 생각이 들 때쯤 카톡이 먼저 와요. 운동을 안 하고 넘어가면 한 번 더 연락이 와요. 그렇게 자연스럽게 습관이 돼요.' },
+    { n: '02', title: '"얼마나 해야 되지?"', body: '동작, 횟수, 세트까지 다 정해서 와요. 나는 그냥 하기만 하면 돼요.' },
+    { n: '03', title: '"혼자 하면 헷갈리는데?"', body: '영상 한 번 보고, 화면 끄고 혼자 해 봐요. 남긴 인증엔 직접 답이 달려요. 그렇게 해 본 동작은 따라 한 게 아니라 내 것이 돼요.' },
+    { n: '04', title: '"끝나면 또 뭐 하지?"', body: '해 본 동작은 연습 바구니에 남아요. 프로그램이 끝나도 꺼내 할 운동이 내 손에 있어요.' },
   ]
   const [step, setStep] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -415,7 +440,6 @@ function MethodDemo({ productTitle, dayTitle, movementName, practice }: { produc
       <div>
         <p className="section-kicker">진행</p>
         <h2>운동은 이렇게 시작해요.</h2>
-        <p className="sub">강의실에 쌓아 두지 않습니다. 오늘 할 동작만, 정한 시간에 카톡으로 도착합니다.</p>
         <div className="demo-steps" role="tablist" aria-label="진행 단계">
           {steps.map((item, index) => (
             <button
@@ -459,7 +483,7 @@ function MethodDemo({ productTitle, dayTitle, movementName, practice }: { produc
                       <small>알림톡</small>
                       <strong>오늘의 운동이 도착했어요</strong>
                       <p>{productTitle}</p>
-                      <p>오늘 할 동작 하나를 보냈어요. 고르지 않고 바로 시작하세요.</p>
+                      <p>그냥 넘길까 싶을 때, 카톡이 먼저 와요.</p>
                       <span>오늘 운동하기</span>
                     </article>
                     <time>오전 7:30</time>
@@ -483,10 +507,10 @@ function MethodDemo({ productTitle, dayTitle, movementName, practice }: { produc
                     <p className="kakao-name">바디문해력</p>
                     <article className="alim">
                       <small>알림톡</small>
-                      <strong>오늘 운동, 잊으셨나요?</strong>
-                      <p>{productTitle}</p>
-                      <p>정한 시간에 다시 한 번 알려 드려요.</p>
-                      <span>지금 시작하기</span>
+                      <strong>오늘은 이만큼이에요</strong>
+                      <p>{movementName}</p>
+                      <p>동작, 횟수, 세트까지 정해 뒀어요. 그냥 하면 돼요.</p>
+                      <span>오늘 운동하기</span>
                     </article>
                     <time>오전 7:30</time>
                   </div>
@@ -499,9 +523,9 @@ function MethodDemo({ productTitle, dayTitle, movementName, practice }: { produc
               <p className="shot-app">1일차</p>
               <h3>{dayTitle}</h3>
               <p className="shot-help">영상 · {movementName}</p>
-              <div className="shot-video"><span>▶</span>보고, 화면을 끈 채 혼자</div>
+              <div className="shot-video"><span>▶</span>한 번 보고, 화면을 끄고 혼자</div>
               <div className="shot-check">인증을 남겼어요.</div>
-              <div className="shot-cta">피드백 받기</div>
+              <div className="shot-cta">직접 답이 달려요</div>
             </div>
           )}
           {step === 3 && (
@@ -509,8 +533,8 @@ function MethodDemo({ productTitle, dayTitle, movementName, practice }: { produc
               <p className="shot-app">연습 바구니</p>
               <h3>{movementName}</h3>
               <p className="shot-help">{practice}</p>
-              <div className="shot-check">마친 날이 여기에 모여 있어요.</div>
-              <p className="shot-help">프로그램이 끝나도 언제든 다시 할 수 있어요.</p>
+              <div className="shot-check">해 본 동작이 여기에 남아요.</div>
+              <p className="shot-help">프로그램이 끝나도 꺼내 할 수 있어요.</p>
               <div className="shot-cta">다시 해 보기</div>
             </div>
           )}
@@ -677,13 +701,23 @@ function CourseCard({ product, width, hidden = false, onOpen }: { product: Produ
   const discount = product.compareAt && product.compareAt > product.price ? product.compareAt - product.price : 0
   const photo = assetUrl(product.imageUrl || '')
   return (
-    <article className={coming ? 'course-card is-soon' : 'course-card'} aria-hidden={hidden || undefined} style={{ width, ['--accent' as string]: product.accent }}>
+    <article
+      className={coming ? 'course-card is-soon' : 'course-card'}
+      aria-hidden={hidden || undefined}
+      style={{ width, ['--accent' as string]: product.accent }}
+      onClick={coming ? undefined : onOpen}
+      onKeyDown={(event) => {
+        if (coming || event.key !== 'Enter') return
+        onOpen()
+      }}
+      tabIndex={coming || hidden ? -1 : 0}
+      role={coming ? undefined : 'link'}
+    >
       <div className="course-photo">
         {photo ? <img src={photo} alt="" /> : <div className="fallback">{product.emoji}</div>}
         <span className="course-badge">{product.days.length}일 운동</span>
         {coming && <span className="course-soon"><i />준비중</span>}
         <div className="course-caption">
-          <small>{product.category}</small>
           <p>{product.quote}</p>
         </div>
       </div>
@@ -701,10 +735,11 @@ function CourseCard({ product, width, hidden = false, onOpen }: { product: Produ
             <strong>{won(product.price)}</strong>
           </div>
         )}
-        <button className="btn-primary" type="button" tabIndex={hidden ? -1 : 0} onClick={onOpen}>
-          {coming ? '사전 신청하기' : '이 운동 시작하기'}
-        </button>
-        <p className="course-note">{coming ? '열리면 카카오톡으로 알려 드려요.' : `${product.days.length}일 운동 · 자동 결제 없어요`}</p>
+        {coming && (
+          <button className="btn-line course-alert" type="button" tabIndex={hidden ? -1 : 0} onClick={onOpen}>
+            열리면 알림 받기
+          </button>
+        )}
       </div>
     </article>
   )

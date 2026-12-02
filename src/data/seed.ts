@@ -333,7 +333,7 @@ export const defaultContent: Content = {
       id: 'p-breath',
       slug: 'breath-14',
       title: '집중이 필요한 날을 위한 14일 호흡',
-      quote: '숨이 얕아지면, 문장도 시선도 끊깁니다.',
+      quote: '숨이 얕아지면, 문장도 시선도 끊겨요.',
       subtitle: '수험생과 오래 앉는 사람을 위한 하루 몇 분',
       description:
         '문제가 안 풀릴 때 숨부터 짧아지는 사람을 위한 챌린지입니다. 매일 하나의 호흡을 영상으로 끝까지 보고, 설명대로 혼자 따라 한 뒤 그날의 몸을 한 줄로 남깁니다.',
@@ -344,16 +344,16 @@ export const defaultContent: Content = {
       price: 33000,
       compareAt: 39000,
       status: 'published',
-      tags: ['집중', '수험', '호흡'],
+      tags: ['집중', '수험'],
       days: breathDays,
       updatedAt: STAMP,
     },
     {
       id: 'p-heel',
       slug: 'heel-10',
-      title: '하이힐을 신은 날을 위한 10일 붓기',
-      quote: '신은 시간은 길어지고, 발목이 먼저 지칩니다.',
-      subtitle: '종아리, 발목, 발바닥을 비우는 순환 챌린지',
+      title: '하이힐 신는 사람을 위한 10일 부기 관리',
+      quote: '매일 붓다 보면, 그게 내 다리 모양이 돼요.',
+      subtitle: '그날 부기는 빼고, 칼수족 덜 붓는 다리로 만들어요',
       description:
         '오래 서 있거나 굽을 신은 날, 발목과 종아리에 남은 무게를 빼는 10일입니다. 영상을 끝까지 본 뒤에만 다음 동작으로 넘어가고, 마친 날은 연습 바구니에 남습니다.',
       category: '순환',
@@ -363,7 +363,7 @@ export const defaultContent: Content = {
       price: 36000,
       compareAt: 45000,
       status: 'published',
-      tags: ['붓기', '발목', '순환'],
+      tags: ['부기', '발목'],
       days: heelDays,
       updatedAt: STAMP,
     },
@@ -371,8 +371,8 @@ export const defaultContent: Content = {
       id: 'p-shoulder',
       slug: 'shoulder-7',
       title: '책상 앞에서 굳은 어깨 7일',
-      quote: '고개는 화면 쪽으로, 어깨는 귀 쪽으로.',
-      subtitle: '퇴근 후 목과 어깨를 제자리에 두는 짧은 챌린지',
+      quote: '매일 앉던 그 자세 그대로, 몸이 굳어 가요.',
+      subtitle: '퇴근하고 굳은 목과 어깨를 제자리로 돌려놔요',
       description:
         '모니터를 오래 보는 사람의 목과 어깨를 위한 7일입니다. 지금은 준비 중이고, 열리면 동의한 분께 카카오톡으로 먼저 알려 드립니다.',
       category: '자세',
@@ -393,7 +393,7 @@ export const defaultContent: Content = {
     heroTitle: '작심삼일 하려고\n운동을 시작하는 사람은 없습니다.',
     heroLead: '',
     heroSubtitle:
-      '다들 이번엔 진짜 해 보려고 시작합니다. 그런데 대부분 얼마 안 가 멈추게 됩니다. 그 고비를 혼자 넘지 않도록, 오늘 할 운동을 매일 카톡으로 챙겨 드립니다.',
+      '다들 이번엔 진짜 해 보려고 시작합니다.\n그런데 대부분 안 해도 아무 일 없으니까 얼마 안 가 멈추곤 합니다.\n그래서 바디문해력은 매일 카톡으로 오늘 할 운동을 먼저 보냅니다.',
     contactEmail: '',
     kakaoChannel: '',
     faqs: [
