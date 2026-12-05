@@ -1,7 +1,8 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { consentedIds } from '../src/lib/delivery.ts'
 import { expectedNotices } from '../src/lib/notify.ts'
 import {
@@ -83,6 +84,17 @@ function hashPassword(password: string) {
   const salt = randomBytes(16).toString('hex')
   const hash = scryptSync(password, salt, 32).toString('hex')
   return `${salt}:${hash}`
+}
+
+function writeSharedPassword(password: string) {
+  const hash = createHash('sha256').update(password).digest('hex')
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/admin-gate.json')
+  writeFileSync(file, `${JSON.stringify({ hash }, null, 2)}\n`)
+}
+
+function isLocal(req: IncomingMessage) {
+  const ip = clientIp(req)
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
 }
 
 function checkPassword(password: string, stored: string) {
@@ -588,10 +600,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/admin/password') {
-    requireAdmin(session)
+    if (!session?.admin && !isLocal(req)) throw new HttpError(401, '관리자 로그인이 필요해요.')
     const password = asText(body.password, 100)
     if (password.length < 8) throw new HttpError(400, '비밀번호는 8자 이상으로 해 주세요.')
     writePasswordHash(hashPassword(password))
+    writeSharedPassword(password)
     send(res, 200, { ok: true })
     return
   }

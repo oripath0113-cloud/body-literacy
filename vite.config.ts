@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
 import { defineConfig, type Plugin } from 'vite'
@@ -53,6 +53,37 @@ function skipUnchangedFiles(): Plugin {
   }
 }
 
+function publishAdminPassword(): Plugin {
+  return {
+    name: 'publish-admin-password',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url !== '/__publish-admin-password' || req.method !== 'POST') return next()
+        const chunks: Buffer[] = []
+        req.on('data', (chunk) => chunks.push(Buffer.from(chunk)))
+        req.on('end', () => {
+          let password = ''
+          try {
+            password = String(JSON.parse(Buffer.concat(chunks).toString('utf8')).password || '').trim()
+          } catch {
+            password = ''
+          }
+          if (password.length < 8) {
+            res.statusCode = 400
+            res.setHeader('content-type', 'application/json')
+            res.end(JSON.stringify({ error: '비밀번호는 8자 이상으로 해 주세요.' }))
+            return
+          }
+          const hash = createHash('sha256').update(password).digest('hex')
+          writeFileSync(path.resolve('public/admin-gate.json'), `${JSON.stringify({ hash }, null, 2)}\n`)
+          res.setHeader('content-type', 'application/json')
+          res.end(JSON.stringify({ ok: true }))
+        })
+      })
+    },
+  }
+}
+
 const port = 5173
 
 function listenOnIpv6Localhost(): Plugin {
@@ -97,7 +128,7 @@ function listenOnIpv6Localhost(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), listenOnIpv6Localhost(), skipUnchangedFiles()],
+  plugins: [react(), listenOnIpv6Localhost(), skipUnchangedFiles(), publishAdminPassword()],
   server: {
     host: '127.0.0.1',
     port,

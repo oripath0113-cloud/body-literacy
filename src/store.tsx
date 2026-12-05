@@ -256,7 +256,7 @@ interface StoreValue {
   addLead: (lead: Omit<Lead, 'id' | 'createdAt' | 'phone'> & { phone: string }) => Result
   markNoticeRead: (id: string) => void
   markEnrollmentRead: (enrollmentId: string) => void
-  adminLogin: (password: string) => Result
+  adminLogin: () => Result
   adminLogout: () => void
   saveProduct: (product: Product) => Result
   deleteProduct: (id: string) => Result
@@ -810,8 +810,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         })
       },
-      adminLogin: (password) => {
-        if (password !== ref.current.settings.adminPassword) return { ok: false, error: '비밀번호가 맞지 않아요.' }
+      adminLogin: () => {
         commit((draft) => {
           draft.adminSession = true
         })
