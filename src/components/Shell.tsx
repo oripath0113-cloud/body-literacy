@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { assetUrl } from '../lib/media'
 import { useStore } from '../store'
 
 function TabIcon({ name }: { name: 'home' | 'challenge' | 'bell' | 'browse' }) {
@@ -101,7 +102,9 @@ export function MarketingShell() {
         </div>
       )}
       <header className="header">
-        <button className="brand" type="button" onClick={() => navigate('/')}>바디문해력</button>
+        <button className="brand" type="button" aria-label="바디문해력" onClick={() => navigate('/')}>
+          <img src={assetUrl('brand-wordmark.png')} alt="" />
+        </button>
         <nav className={open ? 'nav open' : 'nav'}>
           <div className="nav-links">
             <button type="button" onClick={() => go('challenges')}>챌린지</button>

@@ -107,6 +107,11 @@ img { max-width: 100%; }
   letter-spacing: -0.04em;
   line-height: 1;
 }
+.brand img {
+  display: block;
+  height: 20px;
+  width: auto;
+}
 .brand:hover,
 .brand:focus,
 .brand:focus-visible {
