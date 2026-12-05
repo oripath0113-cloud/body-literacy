@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createSeed } from './data/seed'
+import { api, loginAdmin } from './lib/api'
 import { expectedNotices, mergeNotices, type NoticeInput } from './lib/notify'
 import {
   addDays,
@@ -15,8 +16,10 @@ import {
   stampLocal,
   startChoices,
   todayLocal,
+  weekOneDone,
+  weekOneEnd,
 } from './lib/rules'
-import type { Coupon, DB, Lead, Product, ProofTemplate, User } from './types'
+import type { BreathPhase, Coupon, DB, Enrollment, Lead, Order, Product, ProofTemplate, User } from './types'
 
 const KEY = 'bodyliteracy.db.v1'
 
@@ -49,6 +52,17 @@ function loadDB(): DB {
     /* 손상된 저장값은 샘플로 되돌립니다. */
   }
   return createSeed()
+}
+
+function mergeBreath(current: BreathPhase[] | undefined, fresh: BreathPhase[] | undefined) {
+  if (!Array.isArray(current)) return fresh
+  if (!fresh || current.length !== fresh.length) return current
+  return current.map((phase, index) => {
+    const seed = fresh[index]
+    if (!seed || phase.kind !== seed.kind || phase.seconds !== seed.seconds) return phase
+    if (phase.beats == null && seed.beats != null) return { ...phase, beats: seed.beats }
+    return phase
+  })
 }
 
 function hydrateProducts(db: DB): DB {
@@ -91,10 +105,22 @@ function hydrateProducts(db: DB): DB {
       quote: staleQuote.includes(product.quote) ? fresh.quote : product.quote,
       subtitle: staleCardSubtitle.includes(product.subtitle) ? fresh.subtitle : product.subtitle,
       tags: product.id === fresh.id && (product.tags.join() === '집중,수험,호흡' || product.tags.join() === '붓기,발목,순환') ? fresh.tags : product.tags,
-      days: product.days.map((day, index) => ({
-        ...day,
-        templateId: known.has(day.templateId) ? day.templateId : fresh.days[index]?.templateId ?? fallback,
-      })),
+      days: product.days.map((day, index) => {
+        const freshDay = fresh.days[index]
+        return {
+          ...day,
+          templateId: known.has(day.templateId) ? day.templateId : freshDay?.templateId ?? fallback,
+          keyword: day.keyword?.trim() || freshDay?.keyword,
+          movements: day.movements.map((movement, movementIndex) => {
+            const freshMovement = freshDay?.movements.find((item) => item.id === movement.id) ?? freshDay?.movements[movementIndex]
+            return {
+              ...movement,
+              breath: mergeBreath(movement.breath, freshMovement?.breath),
+              breathSets: typeof movement.breathSets === 'number' ? movement.breathSets : freshMovement?.breathSets,
+            }
+          }),
+        }
+      }),
     }
   })
   const staleHero = [
@@ -124,15 +150,48 @@ function hydrateProducts(db: DB): DB {
   if (db.content.site.heroLead === '당신의 작은 실천에 함께하는, 바디문해력') {
     db.content.site.heroLead = ''
   }
+  const staleRefund = '1일차를 시작하기 전이라면 운영 관리자에서 환불 처리할 수 있습니다. 실제 카드 취소는 결제 대행을 연결한 뒤 적용됩니다. 지금은 데모 결제입니다.'
+  for (const faq of db.content.site.faqs ?? []) {
+    if (faq.q === '환불은 어떻게 되나요?' && faq.a === staleRefund) {
+      faq.a = seeded.content.site.faqs.find((item) => item.q === faq.q)?.a ?? faq.a
+    }
+  }
   if (db.content.site.heroLead == null || staleHero.includes(db.content.site.heroTitle)) {
     db.content.site = {
       ...seeded.content.site,
       contactEmail: db.content.site.contactEmail,
       kakaoChannel: db.content.site.kakaoChannel,
+      business: { ...seeded.content.site.business, ...db.content.site.business },
       faqs: db.content.site.faqs?.length ? db.content.site.faqs : seeded.content.site.faqs,
     }
   }
+  db.content.site.business = { ...seeded.content.site.business, ...db.content.site.business }
+  collectWeekComments(db)
   return db
+}
+
+function collectWeekComments(db: DB) {
+  if (!Array.isArray(db.weekComments)) db.weekComments = []
+  for (const enrollment of db.enrollments) {
+    const product = db.content.products.find((item) => item.id === enrollment.productId)
+    if (!product) continue
+    const map = enrollmentCompleted(enrollment)
+    if (!weekOneDone(map, product.days.length)) continue
+    if (db.weekComments.some((item) => item.enrollmentId === enrollment.id && item.week === 1)) continue
+    const throughDay = weekOneEnd(product.days.length)
+    db.weekComments.push({
+      id: uid('w'),
+      enrollmentId: enrollment.id,
+      userId: enrollment.userId,
+      productId: enrollment.productId,
+      week: 1,
+      throughDay,
+      completedOn: map[throughDay] ?? '',
+      comment: '',
+      commentedAt: null,
+      createdAt: map[throughDay] ? `${map[throughDay]}T12:00` : stampLocal(),
+    })
+  }
 }
 
 function noticeInput(db: DB, today: string, minutes: number): NoticeInput {
@@ -147,6 +206,14 @@ function noticeInput(db: DB, today: string, minutes: number): NoticeInput {
     remindTemplate: db.settings.remindTemplate,
     doneTemplate: db.settings.doneTemplate,
     buttonLabel: db.settings.buttonLabel,
+  }
+}
+
+function upsertById<T extends { id: string }>(list: T[], incoming: T[], merge: (local: T, remote: T) => T) {
+  for (const item of incoming) {
+    const index = list.findIndex((entry) => entry.id === item.id)
+    if (index < 0) list.push(item)
+    else list[index] = merge(list[index], item)
   }
 }
 
@@ -172,10 +239,13 @@ interface StoreValue {
   logout: () => void
   enterDemo: () => void
   purchase: (productId: string, couponCode?: string) => Result<{ enrollmentId: string }>
+  adoptUser: (user: User) => void
+  adoptPurchase: (order: Order, enrollment: Enrollment) => void
   quoteCoupon: (productId: string, code: string) => Result<{ discount: number; finalPrice: number }>
   setSchedule: (enrollmentId: string, startDate: string, notifyTime: string) => Result
   setNotifyTime: (enrollmentId: string, notifyTime: string) => Result
   completeDay: (enrollmentId: string, day: number, note: string) => Result
+  saveWeekComment: (id: string, comment: string) => Result
   addLead: (lead: Omit<Lead, 'id' | 'createdAt' | 'phone'> & { phone: string }) => Result
   markNoticeRead: (id: string) => void
   markEnrollmentRead: (enrollmentId: string) => void
@@ -208,6 +278,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const commit = (recipe: (draft: DB) => void) => {
     const next = clone(ref.current)
+    if (!Array.isArray(next.weekComments)) next.weekComments = []
     recipe(next)
     const time = clock(next)
     next.notifications = mergeNotices(next.notifications, expectedNotices(noticeInput(next, time.today, time.minutes)))
@@ -226,13 +297,114 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
   }
 
+  const pushMembers = () => {
+    const current = ref.current
+    return api('/api/admin/sync', {
+      method: 'POST',
+      body: JSON.stringify({
+        users: current.users,
+        orders: current.orders,
+        enrollments: current.enrollments,
+      }),
+    }).catch(() => {})
+  }
+
+  const publishCatalog = () => {
+    const current = ref.current
+    void api('/api/admin/catalog', {
+      method: 'PUT',
+      body: JSON.stringify({
+        products: current.content.products,
+        coupons: current.content.coupons,
+        templates: current.content.templates,
+        dailyTemplate: current.settings.dailyTemplate,
+        remindTemplate: current.settings.remindTemplate,
+        doneTemplate: current.settings.doneTemplate,
+        buttonLabel: current.settings.buttonLabel,
+      }),
+    }).catch(() => {})
+  }
+
+  const mirror = (enrollmentId: string, body: unknown) => {
+    void api(`/api/enrollments/${enrollmentId}`, { method: 'PATCH', body: JSON.stringify(body) }).catch(() => {})
+  }
+
+  const pullRemote = async () => {
+    let payload: { users: User[]; orders: Order[]; enrollments: Enrollment[] } | null = null
+    try {
+      payload = await api('/api/admin/snapshot')
+    } catch {
+      try {
+        payload = await api('/api/me')
+      } catch {
+        return
+      }
+    }
+    if (!payload) return
+    const trial = clone(ref.current)
+    const before = JSON.stringify([trial.users, trial.orders, trial.enrollments])
+    upsertById(trial.users, payload.users, (local, remote) => ({ ...local, ...remote }))
+    upsertById(trial.orders, payload.orders, (local, remote) => ({
+      ...local,
+      ...remote,
+      status: local.status === 'refunded' || remote.status === 'refunded' ? 'refunded' as const : remote.status,
+    }))
+    upsertById(trial.enrollments, payload.enrollments, (local, remote) => ({
+      ...local,
+      ...remote,
+      startDate: local.startDate || remote.startDate,
+      notifyTime: local.notifyTime || remote.notifyTime,
+      startDeadline: remote.startDeadline > local.startDeadline ? remote.startDeadline : local.startDeadline,
+      completed: { ...remote.completed, ...local.completed },
+    }))
+    if (JSON.stringify([trial.users, trial.orders, trial.enrollments]) === before) return
+    commit((draft) => {
+      upsertById(draft.users, payload.users, (local, remote) => ({ ...local, ...remote }))
+      upsertById(draft.orders, payload.orders, (local, remote) => ({
+        ...local,
+        ...remote,
+        status: local.status === 'refunded' || remote.status === 'refunded' ? 'refunded' as const : remote.status,
+      }))
+      upsertById(draft.enrollments, payload.enrollments, (local, remote) => ({
+        ...local,
+        ...remote,
+        startDate: local.startDate || remote.startDate,
+        notifyTime: local.notifyTime || remote.notifyTime,
+        startDeadline: remote.startDeadline > local.startDeadline ? remote.startDeadline : local.startDeadline,
+        completed: { ...remote.completed, ...local.completed },
+      }))
+    })
+  }
+
   useEffect(() => {
+    if (!Array.isArray(ref.current.weekComments)) {
+      commit((draft) => {
+        collectWeekComments(draft)
+      })
+    }
     refresh()
+    void (async () => {
+      if (ref.current.adminSession) {
+        const result = await loginAdmin(ref.current.settings.adminPassword)
+        if (result === 'ok') {
+          publishCatalog()
+          await pushMembers()
+        }
+      }
+      await pullRemote()
+    })()
+    const sync = window.setInterval(() => {
+      void (async () => {
+        if (ref.current.adminSession) await pushMembers()
+        await pullRemote()
+      })()
+    }, 30000)
     const timer = window.setInterval(refresh, 30000)
     const onFocus = () => refresh()
     window.addEventListener('focus', onFocus)
     return () => {
       window.clearInterval(timer)
+      window.clearInterval(sync)
       window.removeEventListener('focus', onFocus)
     }
     // 첫 마운트와 포커스에서만 알림을 맞춥니다.
@@ -268,8 +440,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return { ok: true, userId: found.id }
       },
       signup: (profile, consents) => {
-        if (!consents.terms || !consents.privacy || !consents.advertising) {
-          return { ok: false, error: '필수 동의에 모두 체크해야 가입할 수 있어요.' }
+        if (!consents.terms || !consents.privacy) {
+          return { ok: false, error: '이용약관과 개인정보 수집에 동의해야 가입할 수 있어요.' }
         }
         const phone = normalizePhone(profile.phone)
         if (!profile.name.trim()) return { ok: false, error: '이름을 입력해 주세요.' }
@@ -295,6 +467,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         commit((draft) => {
           draft.sessionUserId = null
         })
+        void api('/api/session/logout', { method: 'POST', body: '{}' }).catch(() => {})
       },
       enterDemo: () => {
         const existing = ref.current.users.find((item) => item.phone === '01000000000')
@@ -424,6 +597,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         return { ok: true, enrollmentId }
       },
+      adoptUser: (user) => {
+        commit((draft) => {
+          const index = draft.users.findIndex((item) => item.id === user.id || (user.kakaoId && item.kakaoId === user.kakaoId) || item.phone === user.phone)
+          if (index >= 0) {
+            const previous = draft.users[index].id
+            draft.users[index] = { ...draft.users[index], ...user }
+            if (previous !== user.id) {
+              for (const order of draft.orders) if (order.userId === previous) order.userId = user.id
+              for (const enrollment of draft.enrollments) if (enrollment.userId === previous) enrollment.userId = user.id
+              for (const submission of draft.submissions) if (submission.userId === previous) submission.userId = user.id
+              for (const notice of draft.notifications) if (notice.userId === previous) notice.userId = user.id
+              for (const comment of draft.weekComments) if (comment.userId === previous) comment.userId = user.id
+            }
+          } else draft.users.push(user)
+          draft.sessionUserId = user.id
+        })
+      },
+      adoptPurchase: (order, enrollment) => {
+        commit((draft) => {
+          const existed = draft.orders.some((item) => item.id === order.id)
+          if (!existed) {
+            draft.orders.push(order)
+            const coupon = order.couponCode ? findCoupon(draft.content.coupons, order.couponCode) : undefined
+            if (coupon) coupon.usedCount += 1
+          } else {
+            const index = draft.orders.findIndex((item) => item.id === order.id)
+            draft.orders[index] = { ...draft.orders[index], ...order }
+          }
+          if (!draft.enrollments.some((item) => item.id === enrollment.id)) draft.enrollments.push(enrollment)
+        })
+      },
       setSchedule: (enrollmentId, startDate, notifyTime) => {
         let error = ''
         commit((draft) => {
@@ -451,6 +655,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           enrollment.startDate = startDate
           enrollment.notifyTime = notifyTime
         })
+        if (!error) mirror(enrollmentId, { startDate, notifyTime })
         return error ? { ok: false, error } : { ok: true }
       },
       setNotifyTime: (enrollmentId, notifyTime) => {
@@ -468,6 +673,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
           enrollment.notifyTime = notifyTime
         })
+        if (!error) mirror(enrollmentId, { notifyTime })
         return error ? { ok: false, error } : { ok: true }
       },
       completeDay: (enrollmentId, day, note) => {
@@ -502,6 +708,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return
           }
           enrollment.completed[String(day)] = today
+          const finished = enrollmentCompleted(enrollment)
           draft.submissions.push({
             id: uid('s'),
             userId: session.id,
@@ -512,6 +719,45 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             note: note.trim(),
             createdAt: stampLocal(),
           })
+          if (day === weekOneEnd(product.days.length) && weekOneDone(finished, product.days.length)) {
+            collectWeekComments(draft)
+          }
+        })
+        if (!error) mirror(enrollmentId, { completedDay: day })
+        return error ? { ok: false, error } : { ok: true }
+      },
+      saveWeekComment: (id, comment) => {
+        const text = comment.trim()
+        if (!text) return { ok: false, error: '댓글을 입력해 주세요.' }
+        if (text.length > 500) return { ok: false, error: '댓글은 500자 안으로 적어 주세요.' }
+        let error = ''
+        commit((draft) => {
+          const item = draft.weekComments.find((entry) => entry.id === id)
+          const member = draft.users.find((entry) => entry.id === item?.userId)
+          const product = draft.content.products.find((entry) => entry.id === item?.productId)
+          if (!item || !member) {
+            error = '알림을 찾지 못했어요.'
+            return
+          }
+          item.comment = text
+          item.commentedAt = stampLocal()
+          const noticeId = `week_${item.enrollmentId}`
+          const notice = {
+            id: noticeId,
+            userId: item.userId,
+            enrollmentId: item.enrollmentId,
+            kind: 'reply' as const,
+            day: item.throughDay,
+            title: product ? `${product.title} 1주차` : '1주차를 마친 당신에게',
+            body: text,
+            buttonLabel: '내 챌린지 보기',
+            href: '#/me',
+            createdAt: stampLocal(),
+            read: false,
+          }
+          const existing = draft.notifications.find((entry) => entry.id === noticeId)
+          if (existing) Object.assign(existing, notice)
+          else draft.notifications.unshift(notice)
         })
         return error ? { ok: false, error } : { ok: true }
       },
@@ -519,7 +765,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const phone = normalizePhone(lead.phone)
         if (!lead.name.trim()) return { ok: false, error: '이름을 입력해 주세요.' }
         if (!phoneOk(phone)) return { ok: false, error: '휴대전화 번호를 확인해 주세요.' }
-        if (!lead.privacy || !lead.advertising) return { ok: false, error: '필수 동의에 모두 체크해야 신청할 수 있어요.' }
+        if (!lead.privacy) return { ok: false, error: '개인정보 수집에 동의해야 신청할 수 있어요.' }
         const duplicated = ref.current.leads.some((item) => item.phone === phone && item.productId === lead.productId)
         if (duplicated) return { ok: false, error: '이미 신청되어 있어요.' }
         commit((draft) => {
@@ -560,12 +806,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         commit((draft) => {
           draft.adminSession = true
         })
+        publishCatalog()
+        void pushMembers()
         return { ok: true }
       },
       adminLogout: () => {
         commit((draft) => {
           draft.adminSession = false
         })
+        void api('/api/admin/logout', { method: 'POST', body: '{}' }).catch(() => {})
       },
       saveProduct: (product) => {
         if (!product.title.trim() || !product.slug.trim()) return { ok: false, error: '이름과 주소를 입력해 주세요.' }
@@ -587,6 +836,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (index >= 0) draft.content.products[index] = next
           else draft.content.products.unshift(next)
         })
+        publishCatalog()
         return { ok: true }
       },
       deleteProduct: (id) => {
@@ -595,6 +845,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         commit((draft) => {
           draft.content.products = draft.content.products.filter((item) => item.id !== id)
         })
+        publishCatalog()
         return { ok: true }
       },
       saveCoupon: (coupon) => {
@@ -610,12 +861,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (index >= 0) draft.content.coupons[index] = next
           else draft.content.coupons.unshift(next)
         })
+        publishCatalog()
         return { ok: true }
       },
       deleteCoupon: (id) => {
         commit((draft) => {
           draft.content.coupons = draft.content.coupons.filter((item) => item.id !== id)
         })
+        publishCatalog()
         return { ok: true }
       },
       saveTemplate: (template) => {
@@ -627,6 +880,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (index >= 0) draft.content.templates[index] = next
           else draft.content.templates.push(next)
         })
+        publishCatalog()
         return { ok: true }
       },
       deleteTemplate: (id) => {
@@ -636,6 +890,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         commit((draft) => {
           draft.content.templates = draft.content.templates.filter((item) => item.id !== id)
         })
+        publishCatalog()
         return { ok: true }
       },
       saveSite: (patch) => {
@@ -644,11 +899,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           draft.content.site = { ...draft.content.site, ...site }
           if (categories) draft.content.categories = categories.map((item) => item.trim()).filter(Boolean)
         })
+        publishCatalog()
       },
       saveSettings: (patch) => {
         commit((draft) => {
           draft.settings = { ...draft.settings, ...patch }
         })
+        if ('dailyTemplate' in patch || 'remindTemplate' in patch || 'doneTemplate' in patch || 'buttonLabel' in patch) publishCatalog()
       },
       extendDeadline: (enrollmentId, deadline) => {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return { ok: false, error: '날짜 형식을 확인해 주세요.' }
@@ -656,6 +913,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const enrollment = draft.enrollments.find((item) => item.id === enrollmentId)
           if (enrollment) enrollment.startDeadline = deadline
         })
+        mirror(enrollmentId, { startDeadline: deadline })
         return { ok: true }
       },
       refundOrder: (orderId) => {
@@ -672,6 +930,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           draft.enrollments = draft.enrollments.filter((item) => item.userId !== userId)
           draft.submissions = draft.submissions.filter((item) => item.userId !== userId)
           draft.notifications = draft.notifications.filter((item) => item.userId !== userId)
+          draft.weekComments = draft.weekComments.filter((item) => item.userId !== userId)
           if (draft.sessionUserId === userId) draft.sessionUserId = null
         })
       },

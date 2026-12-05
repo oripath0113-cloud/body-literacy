@@ -1,4 +1,4 @@
-import type { ChallengeDay, Content, DB, ProofTemplate, Settings } from '../types'
+import type { BreathPhase, ChallengeDay, Content, DB, ProofTemplate, Settings } from '../types'
 
 const BOX = 'https://www.youtube.com/watch?v=tEmt1Znux58'
 const SIGH = 'https://www.youtube.com/watch?v=rBdhqBGqiMc'
@@ -39,6 +39,40 @@ const proofCycle = proofTemplates.map((item) => item.id)
 function assignProofs(days: ChallengeDay[]) {
   days.forEach((day, index) => {
     day.templateId = proofCycle[index % proofCycle.length]
+  })
+}
+
+const breathPrograms: Record<string, { sets: number; phases: BreathPhase[] }> = {
+  '박스 호흡': { sets: 6, phases: [{ kind: 'in', seconds: 4 }, { kind: 'hold', seconds: 4 }, { kind: 'out', seconds: 4 }] },
+  '생리적 한숨': { sets: 3, phases: [{ kind: 'in', seconds: 7, beats: 2 }, { kind: 'hold', seconds: 2 }, { kind: 'out', seconds: 8 }] },
+  '복식 호흡': { sets: 8, phases: [{ kind: 'in', seconds: 4 }, { kind: 'out', seconds: 4 }] },
+  '짧은 박스': { sets: 6, phases: [{ kind: 'in', seconds: 3 }, { kind: 'out', seconds: 3 }] },
+  '시선 내리기': { sets: 5, phases: [{ kind: 'in', seconds: 3 }, { kind: 'out', seconds: 5 }] },
+  '1대2 호흡': { sets: 10, phases: [{ kind: 'in', seconds: 3 }, { kind: 'out', seconds: 6 }] },
+  '어깨 리셋': { sets: 8, phases: [{ kind: 'in', seconds: 3 }, { kind: 'out', seconds: 4 }] },
+  '내가 고른 박자': { sets: 10, phases: [{ kind: 'in', seconds: 4 }, { kind: 'hold', seconds: 4 }, { kind: 'out', seconds: 4 }] },
+  '또렷한 들숨': { sets: 12, phases: [{ kind: 'in', seconds: 2 }, { kind: 'out', seconds: 3 }] },
+  '옆구리 호흡': { sets: 8, phases: [{ kind: 'in', seconds: 4 }, { kind: 'out', seconds: 4 }] },
+  '돌아오는 숫자': { sets: 22, phases: [{ kind: 'in', seconds: 4 }, { kind: 'out', seconds: 4 }] },
+  '시작 전 여섯 번': { sets: 6, phases: [{ kind: 'in', seconds: 4 }, { kind: 'hold', seconds: 4 }, { kind: 'out', seconds: 4 }] },
+  '발목 펌프': { sets: 10, phases: [{ kind: 'in', seconds: 2 }, { kind: 'out', seconds: 2 }] },
+  '턱과 날숨': { sets: 8, phases: [{ kind: 'in', seconds: 3 }, { kind: 'out', seconds: 5 }] },
+  '남길 동작': { sets: 1, phases: [{ kind: 'in', seconds: 4 }, { kind: 'hold', seconds: 4 }, { kind: 'out', seconds: 4 }] },
+}
+
+function assignBreath(days: ChallengeDay[]) {
+  days.forEach((day) => {
+    day.movements.forEach((movement) => {
+      const program = breathPrograms[movement.name] ?? {
+        sets: 3,
+        phases: [
+          { kind: 'in' as const, seconds: 4 },
+          { kind: 'out' as const, seconds: 6 },
+        ],
+      }
+      movement.breath = program.phases.map((phase) => ({ ...phase }))
+      movement.breathSets = program.sets
+    })
   })
 }
 
@@ -317,9 +351,19 @@ export const defaultSettings = {
   doneTemplate: '{name}님, {product}를 모두 마쳤어요.\n지난 회차는 연습 바구니에서 다시 볼 수 있어요.',
 } satisfies Settings
 
+function assignKeywords(days: ChallengeDay[], words: string[]) {
+  days.forEach((item, index) => {
+    item.keyword = words[index] ?? item.movements[0]?.name.slice(0, 2) ?? `${item.day}`
+  })
+}
+
 assignProofs(breathDays)
+assignBreath(breathDays)
 assignProofs(heelDays)
 assignProofs(shoulderDays)
+assignKeywords(breathDays, ['박스', '한숨', '복식', '시선', '날숨', '어깨', '박자', '들숨', '옆구리', '숫자', '시작', '펌프', '턱', '남김'])
+assignKeywords(heelDays, ['펌프', '종아리', '발가락', '올리기', '발바닥', '무릎', '점검', '골반', '잠', '남김'])
+assignKeywords(shoulderDays, ['어깨', '턱', '날개', '가슴', '목', '퇴근', '남김'])
 
 export const defaultContent: Content = {
   categories: ['호흡', '순환', '자세', '수면'],
@@ -416,6 +460,15 @@ export const defaultContent: Content = {
       '다들 이번엔 진짜 해 보려고 시작합니다.\n그런데 대부분 안 해도 아무 일 없으니까 얼마 안 가 멈추곤 합니다.\n그래서 바디문해력은 매일 카톡으로 오늘 할 운동을 먼저 보냅니다.',
     contactEmail: '',
     kakaoChannel: '',
+    business: {
+      name: '',
+      representative: '',
+      registrationNo: '',
+      mailOrderNo: '',
+      address: '',
+      phone: '',
+      privacyOfficer: '',
+    },
     faqs: [
       {
         q: '하루에 얼마나 걸리나요?',
@@ -439,7 +492,7 @@ export const defaultContent: Content = {
       },
       {
         q: '환불은 어떻게 되나요?',
-        a: '1일차를 시작하기 전이라면 운영 관리자에서 환불 처리할 수 있습니다. 실제 카드 취소는 결제 대행을 연결한 뒤 적용됩니다. 지금은 데모 결제입니다.',
+        a: '1일차를 시작하기 전이라면 운영 관리자에서 환불할 수 있습니다. 카드로 결제한 주문은 그때 카드 취소로 이어집니다. 결제 키가 없는 동안의 데모 결제는 카드 청구가 없습니다.',
       },
     ],
   },
@@ -454,6 +507,7 @@ export function createSeed(): DB {
     submissions: [],
     leads: [],
     notifications: [],
+    weekComments: [],
     sessionUserId: null,
     adminSession: false,
     settings: structuredClone(defaultSettings),

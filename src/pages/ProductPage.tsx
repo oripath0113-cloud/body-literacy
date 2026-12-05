@@ -28,53 +28,55 @@ export function ProductPage() {
   const coming = product.status === 'coming_soon'
 
   return (
-    <main className="wide page">
+    <main className="wide page product-page">
       <button className="back" type="button" onClick={() => navigate('/')}>← 운동 목록</button>
       <div className="product-layout">
         {product.imageUrl
           ? <img className="hero-photo" src={assetUrl(product.imageUrl)} alt="" />
           : <div className="cover" style={{ background: product.accent }}>{product.emoji}</div>}
-        <div>
-          <span className="pill">{product.days.length}일 운동 · {product.category}</span>
+        <div className="product-copy">
+          <span className="pill">{product.days.length}일 · {product.category}</span>
           <h1>{product.title}</h1>
-          <p className="lead" style={{ marginTop: 0 }}>{product.subtitle}</p>
-          <p className="muted">{product.description}</p>
-          <div className="price">
-            {product.compareAt && product.compareAt > product.price && <s>{won(product.compareAt)}</s>}
-            <strong>{won(product.price)}</strong>
-            <span className="faint">자동 결제 없음</span>
+          <p className="product-sub">{product.subtitle}</p>
+          <p className="product-desc">{product.description}</p>
+          <div className="product-offer">
+            <div className="price">
+              {product.compareAt && product.compareAt > product.price && <s>{won(product.compareAt)}</s>}
+              <strong>{won(product.price)}</strong>
+            </div>
+            <span className="product-once">자동 결제 없음</span>
+            {!coming && (
+              <button
+                className="btn-primary"
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    openAuth(`/checkout/${product.slug}`)
+                    return
+                  }
+                  navigate(`/checkout/${product.slug}`)
+                }}
+              >
+                {user ? '구매하고 시작일 정하기' : '카카오로 로그인하고 구매하기'}
+              </button>
+            )}
           </div>
-          {!coming && (
-            <button
-              className="btn-primary"
-              type="button"
-              style={{ marginTop: 18 }}
-              onClick={() => {
-                if (!user) {
-                  openAuth(`/checkout/${product.slug}`)
-                  return
-                }
-                navigate(`/checkout/${product.slug}`)
-              }}
-            >
-              {user ? '구매하고 시작일 정하기' : '카카오로 로그인하고 구매하기'}
-            </button>
-          )}
         </div>
       </div>
 
-      <section style={{ marginTop: 28 }}>
-        <h2 style={{ fontSize: 28 }}>이 운동의 일차</h2>
-        <p className="muted">영상과 따라 하기는 해당 일차가 열린 뒤에만 볼 수 있어요. 여기에는 이름과 한 줄만 둡니다.</p>
+      <section className="product-days">
+        <header>
+          <h2>이 운동의 일차</h2>
+          <p>영상과 따라 하기는 해당 일차가 열린 뒤에만 볼 수 있어요.</p>
+        </header>
         <ol className="day-list">
           {product.days.map((day) => (
             <li key={day.day}>
               <span className="num">{day.day}</span>
-              <span>
+              <div>
                 <strong>{day.title}</strong>
-                <br />
-                <span className="muted">{day.summary}</span>
-              </span>
+                <p>{day.summary}</p>
+              </div>
             </li>
           ))}
         </ol>
@@ -82,8 +84,7 @@ export function ProductPage() {
 
       {coming && (
         <form
-          className="panel"
-          style={{ marginTop: 20 }}
+          className="panel product-wait"
           onSubmit={(event) => {
             event.preventDefault()
             const result = addLead({
@@ -98,15 +99,15 @@ export function ProductPage() {
             setMessage(result.ok ? '신청해 두었어요. 열리면 이 번호로 안내해요.' : result.error)
           }}
         >
-          <h2 style={{ marginTop: 0 }}>열리면 알려 주세요</h2>
-          <p className="muted">개인정보와 광고성 정보 수신에 동의해야 신청할 수 있어요.</p>
+          <h2>열리면 알려 주세요</h2>
+          <p className="product-desc">개인정보 수집은 필수예요. 광고 수신은 동의하지 않아도 신청할 수 있어요.</p>
           <label className="field"><span>이름</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
           <label className="field"><span>휴대전화</span><input value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
           <label className="field"><span>이메일 (선택)</span><input value={email} onChange={(event) => setEmail(event.target.value)} /></label>
           <label className="check"><input type="checkbox" checked={privacy} onChange={(event) => setPrivacy(event.target.checked)} /><span>[필수] 개인정보 수집 및 이용에 동의합니다.</span></label>
-          <label className="check"><input type="checkbox" checked={advertising} onChange={(event) => setAdvertising(event.target.checked)} /><span>[필수] 광고성 정보 수신에 동의합니다.</span></label>
+          <label className="check"><input type="checkbox" checked={advertising} onChange={(event) => setAdvertising(event.target.checked)} /><span>[선택] 광고성 정보 수신에 동의합니다. 동의하지 않아도 신청할 수 있어요.</span></label>
           {message && <p className={message.includes('신청해') ? 'ok' : 'error'}>{message}</p>}
-          <button className="btn-primary full" type="submit" style={{ marginTop: 14 }}>사전 신청하기</button>
+          <button className="btn-primary full" type="submit">사전 신청하기</button>
         </form>
       )}
     </main>

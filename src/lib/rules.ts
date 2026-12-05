@@ -149,6 +149,20 @@ export function enrollmentCompleted(enrollment: Enrollment): Record<number, stri
   return completedMap(enrollment.completed)
 }
 
+export function weekOneEnd(duration: number) {
+  if (duration < 1) return 0
+  return Math.min(7, duration)
+}
+
+export function weekOneDone(completed: Record<number, string>, duration: number) {
+  const end = weekOneEnd(duration)
+  if (end < 1) return false
+  for (let day = 1; day <= end; day += 1) {
+    if (!completed[day]) return false
+  }
+  return true
+}
+
 export function openEnrollment(
   enrollment: Enrollment,
   duration: number,

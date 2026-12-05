@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { api, apiReady } from '../lib/api'
 import { normalizePhone, phoneOk } from '../lib/rules'
 import { useStore, type ProfileInput } from '../store'
+import type { User } from '../types'
 
 type Step = 'start' | 'sim' | 'consent'
 
 export function AuthModal() {
-  const { authOpen, authNext, closeAuth, db, signup, loginExisting, enterDemo } = useStore()
+  const { authOpen, authNext, closeAuth, db, signup, loginExisting, enterDemo, adoptUser } = useStore()
   const navigate = useNavigate()
   const [step, setStep] = useState<Step>('start')
   const [name, setName] = useState('')
@@ -17,6 +19,7 @@ export function AuthModal() {
   const [advertising, setAdvertising] = useState(false)
   const [error, setError] = useState('')
   const [pending, setPending] = useState<ProfileInput | null>(null)
+  const kakaoToken = useRef('')
 
   useEffect(() => {
     if (authOpen) return
@@ -26,6 +29,7 @@ export function AuthModal() {
     setTerms(false)
     setPrivacy(false)
     setAdvertising(false)
+    kakaoToken.current = ''
   }, [authOpen])
 
   if (!authOpen) return null
@@ -57,23 +61,46 @@ export function AuthModal() {
       setStep('sim')
       return
     }
+    const health = await apiReady()
+    if (!health) {
+      setError('로그인 서버가 꺼져 있어 카카오 계정을 확인하지 못했어요.')
+      return
+    }
     try {
       await loadKakao(key)
       window.Kakao?.Auth.login({
         scope: 'profile_nickname,account_email,phone_number',
         success: () => {
-          window.Kakao?.API.request({
-            url: '/v2/user/me',
-            success: (response) => {
-              resolveProfile({
-                kakaoId: String(response.id),
-                name: response.kakao_account?.profile?.nickname || '',
-                phone: response.kakao_account?.phone_number || '',
-                email: response.kakao_account?.email || '',
+          void (async () => {
+            const token = window.Kakao?.Auth.getAccessToken?.() || ''
+            if (!token) {
+              setError('카카오 로그인 정보를 받지 못했어요.')
+              return
+            }
+            try {
+              const result = await api<{ user?: User; needsConsent?: boolean; profile?: ProfileInput }>('/api/session/kakao', {
+                method: 'POST',
+                body: JSON.stringify({ accessToken: token }),
               })
-            },
-            fail: () => setError('카카오 회원 정보를 가져오지 못했어요.'),
-          })
+              if (result.user) {
+                adoptUser(result.user)
+                finish()
+                return
+              }
+              if (result.needsConsent && result.profile) {
+                kakaoToken.current = token
+                setPending({ ...result.profile, phone: normalizePhone(result.profile.phone) })
+                setName(result.profile.name)
+                setPhone(result.profile.phone)
+                setEmail(result.profile.email)
+                setStep('consent')
+                return
+              }
+              setError('카카오 회원 정보를 가져오지 못했어요.')
+            } catch (error) {
+              setError(error instanceof Error ? error.message : '카카오 계정을 확인하지 못했어요.')
+            }
+          })()
         },
         fail: () => setError('카카오 로그인이 취소되었어요.'),
       })
@@ -94,7 +121,7 @@ export function AuthModal() {
             <button className="btn-kakao" type="button" onClick={() => void startKakao()}>카카오로 계속하기</button>
             <p className="details">
               {db.settings.kakaoJsKey
-                ? '등록된 카카오 앱으로 로그인해요. 처음이라면 필수 동의가 이어져요.'
+                ? '등록된 카카오 앱으로 로그인해요. 처음이라면 이용약관과 개인정보 동의가 이어지고, 광고 수신은 선택이에요.'
                 : '카카오 개발자 키를 넣기 전에는 같은 순서의 가입 화면으로 진행해요. 키는 운영 관리자의 설정에 있어요.'}
             </p>
             {error && <p className="error">{error}</p>}
@@ -148,7 +175,7 @@ export function AuthModal() {
         {step === 'consent' && pending && (
           <>
             <h2 id="auth-title">가입 동의</h2>
-            <p className="muted">개인정보 수집과 광고성 정보 수신에 모두 동의해야 가입할 수 있어요.</p>
+            <p className="muted">이용약관과 개인정보 수집은 필수예요. 광고 수신은 동의하지 않아도 가입할 수 있어요.</p>
             {!pending.name && (
               <label className="field"><span>이름</span><input value={name} onChange={(event) => setName(event.target.value)} /></label>
             )}
@@ -168,7 +195,7 @@ export function AuthModal() {
             <label className="check">
               <input type="checkbox" checked={advertising} onChange={(event) => setAdvertising(event.target.checked)} />
               <span>
-                [필수] 광고성 정보 수신에 동의합니다. 챌린지 소식, 이벤트, 혜택을 카카오톡·문자·이메일로 받는 것에 모두 동의해야 가입할 수 있습니다.
+                [선택] 광고성 정보 수신에 동의합니다. 이벤트와 혜택 안내를 카카오톡·문자로 받습니다. 동의하지 않아도 가입과 아침 운동 알림은 그대로예요.
               </span>
             </label>
             {error && <p className="error">{error}</p>}
@@ -178,12 +205,35 @@ export function AuthModal() {
               style={{ marginTop: 16 }}
               onClick={() => {
                 const profile = { ...pending, name: pending.name || name, phone: pending.phone || phone, email: pending.email || email }
-                const result = signup(profile, { terms, privacy, advertising })
-                if (!result.ok) {
-                  setError(result.error)
-                  return
-                }
-                finish()
+                void (async () => {
+                  if (kakaoToken.current) {
+                    try {
+                      const result = await api<{ user?: User }>('/api/session/kakao', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          accessToken: kakaoToken.current,
+                          name: profile.name,
+                          consents: { terms, privacy, advertising },
+                        }),
+                      })
+                      if (!result.user) {
+                        setError('이용약관과 개인정보 수집에 동의해야 가입할 수 있어요.')
+                        return
+                      }
+                      adoptUser(result.user)
+                      finish()
+                    } catch (error) {
+                      setError(error instanceof Error ? error.message : '가입을 끝내지 못했어요.')
+                    }
+                    return
+                  }
+                  const result = signup(profile, { terms, privacy, advertising })
+                  if (!result.ok) {
+                    setError(result.error)
+                    return
+                  }
+                  finish()
+                })()
               }}
             >
               동의하고 가입하기

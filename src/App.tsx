@@ -2,9 +2,10 @@ import { Route, Routes } from 'react-router-dom'
 import { AuthModal } from './components/AuthModal'
 import { MarketingShell } from './components/Shell'
 import { AdminPage } from './pages/AdminPage'
+import { BrowsePage } from './pages/BrowsePage'
 import { HomePage } from './pages/HomePage'
 import { LegalPage } from './pages/LegalPage'
-import { AlertsPage, BasketPage, CheckoutPage, GoPage, MyPage, SchedulePage } from './pages/MemberPages'
+import { AlertsPage, BasketPage, CheckoutPage, GoPage, MyPage, PayFail, PaySuccess, RecordsPage, SchedulePage } from './pages/MemberPages'
 import { PlayerPage } from './pages/PlayerPage'
 import { ProductPage } from './pages/ProductPage'
 
@@ -15,10 +16,14 @@ export function App() {
       <Routes>
         <Route element={<MarketingShell />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/browse" element={<BrowsePage />} />
           <Route path="/c/:slug" element={<ProductPage />} />
           <Route path="/checkout/:slug" element={<CheckoutPage />} />
+          <Route path="/pay/success" element={<PaySuccess />} />
+          <Route path="/pay/fail" element={<PayFail />} />
           <Route path="/legal/:doc" element={<LegalPage />} />
           <Route path="/me" element={<MyPage />} />
+          <Route path="/records" element={<RecordsPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/start/:enrollmentId" element={<SchedulePage />} />
           <Route path="/basket/:enrollmentId" element={<BasketPage />} />

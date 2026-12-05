@@ -3,4 +3,6 @@ dist
 .DS_Store
 *.local
 .vite
+.env
+server/data
 public/samples/*.mp4

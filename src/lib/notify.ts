@@ -1,5 +1,5 @@
 import type { Enrollment, Notice, Order, Product, User } from '../types.ts'
-import { dayAccess, enrollmentCompleted, fillTemplate, nextIncompleteDay, openEnrollment, parseHM } from './rules.ts'
+import { addDays, dayAccess, enrollmentCompleted, fillTemplate, nextIncompleteDay, openEnrollment, parseHM } from './rules.ts'
 
 export interface NoticeInput {
   today: string
@@ -96,6 +96,98 @@ export function expectedNotices(input: NoticeInput): Notice[] {
     })
   }
   return notices
+}
+
+export type SendStatus = 'read' | 'unread' | 'missed' | 'scheduled'
+
+export interface SendRecord {
+  id: string
+  userId: string
+  enrollmentId: string
+  kind: Notice['kind']
+  day: number | null
+  title: string
+  body: string
+  at: string
+  status: SendStatus
+}
+
+const SEND_LOOKBACK = 120
+
+function beforeDay(enrollment: Enrollment, day: string): Enrollment {
+  const completed: Record<string, string> = {}
+  for (const [key, value] of Object.entries(enrollment.completed)) {
+    if (value && value < day) completed[key] = value
+  }
+  return { ...enrollment, completed }
+}
+
+export function sendLedger(input: NoticeInput, existing: Notice[]): SendRecord[] {
+  const records: SendRecord[] = existing.map((notice) => ({
+    id: notice.id,
+    userId: notice.userId,
+    enrollmentId: notice.enrollmentId,
+    kind: notice.kind,
+    day: notice.day,
+    title: notice.title,
+    body: notice.body,
+    at: notice.createdAt,
+    status: notice.read ? 'read' : 'unread',
+  }))
+  const known = new Set(existing.map((notice) => notice.id))
+  const earliest = addDays(input.today, -(SEND_LOOKBACK - 1))
+
+  for (const enrollment of input.enrollments) {
+    const order = input.orders.find((item) => item.id === enrollment.orderId)
+    if (!order || order.status !== 'paid') continue
+    const purchased = order.purchasedOn || order.createdAt.slice(0, 10)
+    let cursor = enrollment.startDate ?? purchased
+    if (cursor < earliest) cursor = earliest
+    const notifyAt = parseHM(enrollment.notifyTime || '08:00')
+    while (cursor <= input.today) {
+      const expected = expectedNotices({
+        ...input,
+        today: cursor,
+        minutes: 24 * 60,
+        enrollments: [beforeDay(enrollment, cursor)],
+      }).filter((notice) => notice.kind !== 'done')
+      const scheduled = cursor === input.today && input.minutes < notifyAt
+      for (const notice of expected) {
+        if (known.has(notice.id)) continue
+        known.add(notice.id)
+        records.push({
+          id: notice.id,
+          userId: notice.userId,
+          enrollmentId: notice.enrollmentId,
+          kind: notice.kind,
+          day: notice.day,
+          title: notice.title,
+          body: notice.body,
+          at: notice.createdAt,
+          status: scheduled ? 'scheduled' : 'missed',
+        })
+      }
+      cursor = addDays(cursor, 1)
+    }
+  }
+
+  for (const notice of expectedNotices({ ...input, minutes: 24 * 60 })) {
+    if (notice.kind !== 'done' || known.has(notice.id)) continue
+    known.add(notice.id)
+    records.push({
+      id: notice.id,
+      userId: notice.userId,
+      enrollmentId: notice.enrollmentId,
+      kind: notice.kind,
+      day: notice.day,
+      title: notice.title,
+      body: notice.body,
+      at: notice.createdAt,
+      status: 'missed',
+    })
+  }
+
+  return records.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
 }
 
 export function mergeNotices(existing: Notice[], incoming: Notice[]): Notice[] {

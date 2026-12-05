@@ -1,11 +1,16 @@
 /// <reference types="vite/client" />
 
+interface ImportMetaEnv {
+  readonly VITE_API_URL?: string
+}
+
 interface KakaoAuth {
   login: (options: {
     scope?: string
     success?: (response: unknown) => void
     fail?: (error: unknown) => void
   }) => void
+  getAccessToken?: () => string
 }
 
 interface KakaoAPI {

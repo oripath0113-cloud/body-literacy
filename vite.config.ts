@@ -102,8 +102,11 @@ export default defineConfig({
     host: '127.0.0.1',
     port,
     strictPort: true,
+    proxy: {
+      '/api': 'http://127.0.0.1:8787',
+    },
     watch: {
-      ignored: ['**/vite.config.ts', '**/tsconfig.json', '**/package.json', '**/package-lock.json'],
+      ignored: ['**/vite.config.ts', '**/tsconfig.json', '**/package.json', '**/package-lock.json', '**/server/**'],
       awaitWriteFinish: {
         stabilityThreshold: 250,
         pollInterval: 50,

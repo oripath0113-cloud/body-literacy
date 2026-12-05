@@ -1,9 +1,18 @@
 export type ProductStatus = 'draft' | 'published' | 'coming_soon'
 export type CouponType = 'percent' | 'amount'
 export type OrderStatus = 'paid' | 'refunded'
-export type NoticeKind = 'daily' | 'remind-start' | 'done'
+export type NoticeKind = 'daily' | 'remind-start' | 'done' | 'reply'
 
 export type ProofKind = 'check' | 'note' | 'count' | 'photo'
+
+export type BreathKind = 'in' | 'hold' | 'out'
+
+export interface BreathPhase {
+  kind: BreathKind
+  seconds: number
+  /** 들숨·날숨을 몇 번 끊어서 쉴지. 1이면 한 번에, 2 이상이면 그 횟수만큼 나뉜다. */
+  beats?: number
+}
 
 export interface Movement {
   id: string
@@ -11,6 +20,8 @@ export interface Movement {
   videoUrl: string
   description: string
   practice: string
+  breath?: BreathPhase[]
+  breathSets?: number
 }
 
 export interface ProofTemplate {
@@ -25,6 +36,7 @@ export interface ChallengeDay {
   day: number
   title: string
   summary: string
+  keyword?: string
   templateId: string
   movements: Movement[]
 }
@@ -65,6 +77,16 @@ export interface Faq {
   a: string
 }
 
+export interface BusinessProfile {
+  name: string
+  representative: string
+  registrationNo: string
+  mailOrderNo: string
+  address: string
+  phone: string
+  privacyOfficer: string
+}
+
 export interface SiteContent {
   banner: string
   heroEyebrow: string
@@ -73,6 +95,7 @@ export interface SiteContent {
   heroSubtitle: string
   contactEmail: string
   kakaoChannel: string
+  business: BusinessProfile
   faqs: Faq[]
 }
 
@@ -113,6 +136,7 @@ export interface Order {
   method: string
   purchasedOn: string
   createdAt: string
+  paymentKey?: string
 }
 
 export interface Enrollment {
@@ -165,6 +189,19 @@ export interface Notice {
   read: boolean
 }
 
+export interface WeekComment {
+  id: string
+  enrollmentId: string
+  userId: string
+  productId: string
+  week: 1
+  throughDay: number
+  completedOn: string
+  comment: string
+  commentedAt: string | null
+  createdAt: string
+}
+
 export interface Settings {
   adminPassword: string
   kakaoJsKey: string
@@ -183,6 +220,7 @@ export interface DB {
   submissions: Submission[]
   leads: Lead[]
   notifications: Notice[]
+  weekComments: WeekComment[]
   sessionUserId: string | null
   adminSession: boolean
   settings: Settings

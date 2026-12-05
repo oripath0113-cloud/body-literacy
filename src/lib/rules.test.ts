@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseMedia } from './media.ts'
-import { expectedNotices, mergeNotices } from './notify.ts'
+import { expectedNotices, mergeNotices, sendLedger } from './notify.ts'
 import {
   addDays,
   canEditStart,
@@ -10,6 +10,8 @@ import {
   evaluateCoupon,
   normalizePhone,
   startChoices,
+  weekOneDone,
+  weekOneEnd,
 } from './rules.ts'
 import type { Coupon, Enrollment, Order, Product, User } from '../types.ts'
 
@@ -142,4 +144,83 @@ test('alimtalk sends the unfinished day again the next morning', () => {
   const merged = mergeNotices(catchup, catchup)
   assert.equal(merged.length, 1)
   assert.equal(addDays('2026-11-29', 1), '2026-11-30')
+})
+
+test('send ledger keeps read state and marks mornings that never went out', () => {
+  const user: User = {
+    id: 'u1',
+    kakaoId: 'sim:01000000000',
+    name: '지수',
+    phone: '01000000000',
+    email: '',
+    createdAt: '2026-11-29T09:00',
+    consents: { terms: true, privacy: true, advertising: true, agreedAt: '2026-11-29T09:00' },
+  }
+  const product = {
+    id: 'p-breath',
+    title: '14일 호흡',
+    days: [
+      { day: 1, title: '첫째', summary: '', templateId: 'tpl-check', movements: [] },
+      { day: 2, title: '둘째', summary: '', templateId: 'tpl-note', movements: [] },
+    ],
+  } as Product
+  const order: Order = {
+    id: 'o1',
+    no: 'BL-00001',
+    userId: 'u1',
+    productId: 'p-breath',
+    couponCode: '',
+    amount: 33000,
+    discount: 0,
+    status: 'paid',
+    method: 'demo',
+    purchasedOn: '2026-11-29',
+    createdAt: '2026-11-29T09:00',
+  }
+  const enrollment: Enrollment = {
+    id: 'e1',
+    userId: 'u1',
+    productId: 'p-breath',
+    orderId: 'o1',
+    purchasedOn: '2026-11-29',
+    startDeadline: '2026-12-05',
+    startDate: '2026-11-29',
+    notifyTime: '08:00',
+    completed: { 1: '2026-11-29' },
+    createdAt: '2026-11-29T09:00',
+  }
+  const input = {
+    today: '2026-11-30',
+    minutes: 9 * 60,
+    users: [user],
+    products: [product],
+    orders: [order],
+    enrollments: [enrollment],
+    dailyTemplate: '{name} {day}일차',
+    remindTemplate: '',
+    doneTemplate: '끝',
+    buttonLabel: '오늘 시작하기',
+  }
+  const sent = expectedNotices(input)[0]
+  assert.ok(sent)
+  const kept = sendLedger(input, [{ ...sent, read: true }])
+  assert.equal(kept.filter((row) => row.id === sent.id && row.status === 'read').length, 1)
+  assert.equal(kept.some((row) => row.id === 'daily_e1_2026-11-29' && row.status === 'missed' && row.day === 1), true)
+  assert.equal(kept.filter((row) => row.id === sent.id).length, 1)
+
+  const early = sendLedger({ ...input, minutes: 7 * 60 }, [])
+  assert.equal(early.find((row) => row.id === sent.id)?.status, 'scheduled')
+  assert.equal(early.find((row) => row.id === 'daily_e1_2026-11-29')?.status, 'missed')
+
+  const morning = sendLedger({ ...input, today: '2026-11-29', minutes: 9 * 60, enrollments: [{ ...enrollment, completed: {} }] }, [])
+  assert.deepEqual(morning.map((row) => row.day), [1])
+})
+
+test('week one is the first seven days, or the whole challenge when it is shorter', () => {
+  assert.equal(weekOneEnd(14), 7)
+  assert.equal(weekOneEnd(7), 7)
+  assert.equal(weekOneEnd(5), 5)
+  assert.equal(weekOneDone({ 1: 'a', 2: 'a', 3: 'a', 4: 'a', 5: 'a', 6: 'a' }, 14), false)
+  assert.equal(weekOneDone({ 1: 'a', 2: 'a', 3: 'a', 4: 'a', 5: 'a', 6: 'a', 7: 'a' }, 14), true)
+  assert.equal(weekOneDone({ 1: 'a', 2: 'a', 3: 'a', 4: 'a', 5: 'a' }, 5), true)
 })

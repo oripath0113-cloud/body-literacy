@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { VideoGate } from '../components/VideoGate'
+import { BreathGuide } from '../components/BreathGuide'
 import { dayAccess, enrollmentCompleted, nextIncompleteDay } from '../lib/rules'
 import { useStore } from '../store'
-import type { ChallengeDay, Product, ProofTemplate } from '../types'
+import type { BreathPhase, ChallengeDay, Movement, Product, ProofTemplate } from '../types'
 
 type Step =
   | { kind: 'video'; index: number }
-  | { kind: 'practice'; index: number }
+  | { kind: 'sets'; index: number }
   | { kind: 'proof' }
 
 export function PlayerPage({ preview = false }: { preview?: boolean }) {
@@ -118,9 +119,11 @@ function Runner({
 }) {
   const navigate = useNavigate()
   const { db } = useStore()
+  const browsing = preview || db.adminSession
   const steps = useMemo(() => buildSteps(day, practice), [day, practice])
   const template = useMemo(() => resolveTemplate(db.content.templates, day.templateId), [db.content.templates, day.templateId])
   const [index, setIndex] = useState(0)
+  const [setsDone, setSetsDone] = useState<string[]>([])
   const [watched, setWatched] = useState<string[]>([])
   const [note, setNote] = useState('')
   const [count, setCount] = useState('')
@@ -133,7 +136,8 @@ function Runner({
 
   const canNext = (() => {
     if (!step) return false
-    if (step.kind === 'video' && movement && !preview && !practice && !watched.includes(movement.id)) return false
+    if (step.kind === 'video' && movement && !browsing && !practice && !watched.includes(movement.id)) return false
+    if (step.kind === 'sets' && movement && !browsing && !setsDone.includes(movement.id)) return false
     if (step.kind === 'proof' && !preview && !practice) return proofReady(template, { note, count, photo, checked })
     return true
   })()
@@ -170,32 +174,77 @@ function Runner({
           <strong>{product.title} · Day {day.day}</strong>
           <span />
         </header>
-        <div className="step-bars" aria-hidden>
-          {steps.map((item, itemIndex) => <span key={`${item.kind}-${itemIndex}`} className={itemIndex <= index ? 'on' : ''} />)}
+        <div className="step-bars" role={browsing ? 'tablist' : undefined} aria-hidden={browsing ? undefined : true} aria-label={browsing ? '단계' : undefined}>
+          {steps.map((item, itemIndex) => browsing ? (
+            <button
+              key={`${item.kind}-${itemIndex}`}
+              type="button"
+              role="tab"
+              aria-selected={itemIndex === index}
+              className={itemIndex <= index ? 'on' : ''}
+              aria-label={`${itemIndex + 1}단계 ${stepLabel(item)}`}
+              onClick={() => setIndex(itemIndex)}
+            />
+          ) : (
+            <span key={`${item.kind}-${itemIndex}`} className={itemIndex <= index ? 'on' : ''} />
+          ))}
         </div>
         <div className="player-body">
-          {preview && <p className="note">관리자 미리보기라 영상 시청 제한 없이 순서를 확인할 수 있어요.</p>}
+          {browsing && !preview && <p className="note">수정 중에는 위 막대를 눌러 단계를 바로 볼 수 있어요. 고객은 영상과 세트를 마쳐야 넘어갑니다.</p>}
+          {preview && <p className="note">관리자 미리보기라 위 막대를 눌러 순서를 바로 볼 수 있어요.</p>}
           <p className="step-chip">{index + 1} · {stepLabel(step)}</p>
           {step.kind === 'video' && movement && (
             <>
               <h1>{movement.name}</h1>
-              <p className="muted">{day.summary}</p>
+              <p className="muted">{movement.description}</p>
               <VideoGate
                 url={movement.videoUrl}
-                enforce={!preview && !practice && !watched.includes(movement.id)}
+                enforce={!browsing && !practice && !watched.includes(movement.id)}
                 onWatched={() => setWatched((current) => current.includes(movement.id) ? current : [...current, movement.id])}
               />
-              <p className="lesson">{movement.description}</p>
+              {hasBreath(movement) ? (
+                <>
+                  <BreathGuide phases={movement.breath} loop />
+                  <p className="note">영상을 보면서 호흡을 같이 따라 해 보세요. 여기서는 세트를 세지 않고 계속 반복돼요. 영상을 끝까지 보면 세트 연습으로 넘어가요.</p>
+                </>
+              ) : (
+                <>
+                  <p className="lesson">{movement.practice}</p>
+                  <p className="note">영상을 보면서 같이 해 보세요. 영상을 끝까지 보면 다음으로 갈 수 있어요.</p>
+                </>
+              )}
             </>
           )}
-          {step.kind === 'practice' && movement && (
+          {step.kind === 'sets' && movement && hasBreath(movement) && (
             <>
-              <h1>직접 해보기</h1>
+              <h1>{movement.name}</h1>
               <p className="lesson">{movement.practice}</p>
-              <p className="note">영상을 멈추고, 방금 본 동작을 혼자 해보세요. 다 한 뒤에 다음으로 넘어가면 됩니다.</p>
+              <BreathGuide
+                phases={movement.breath}
+                sets={movement.breathSets ?? 3}
+                onComplete={(done) => {
+                  setSetsDone((current) => {
+                    const has = current.includes(movement.id)
+                    if (done === has) return current
+                    return done ? [...current, movement.id] : current.filter((id) => id !== movement.id)
+                  })
+                }}
+              />
+              <p className="note">영상 없이 정해진 세트만 해보세요. 세트가 끝나기 전에는 다음으로 갈 수 없어요.</p>
             </>
           )}
           {step.kind === 'proof' && (
+            <>
+            <div className="care-row">
+              <div>
+                <h1>오늘도 나를 돌봤어요.</h1>
+                <p className="muted">이 시간을 오늘 몸에 남겨 두면 충분해요.</p>
+              </div>
+              <div className="care-motion" aria-hidden="true">
+                <i /><i /><i /><i />
+                <b>✓</b>
+              </div>
+            </div>
             <ProofStep
               template={template}
               note={note}
@@ -207,6 +256,7 @@ function Runner({
               onPhoto={setPhoto}
               onChecked={setChecked}
             />
+            </>
           )}
           {error && <p className="error">{error}</p>}
         </div>
@@ -235,7 +285,7 @@ function Runner({
               setIndex((value) => Math.min(steps.length - 1, value + 1))
             }}
           >
-            {step.kind === 'proof' ? '인증하고 완료하기' : index === steps.length - 1 && practice ? '연습 마치기' : '다음'}
+            {step.kind === 'proof' ? '제출하기' : index === steps.length - 1 && practice ? '연습 마치기' : '다음'}
           </button>
         </div>
       </div>
@@ -245,17 +295,21 @@ function Runner({
 
 function buildSteps(day: ChallengeDay, practice: boolean): Step[] {
   const steps: Step[] = []
-  day.movements.forEach((_, movementIndex) => {
+  day.movements.forEach((movement, movementIndex) => {
     steps.push({ kind: 'video', index: movementIndex })
-    steps.push({ kind: 'practice', index: movementIndex })
+    if (hasBreath(movement)) steps.push({ kind: 'sets', index: movementIndex })
   })
   if (!practice) steps.push({ kind: 'proof' })
   return steps
 }
 
+function hasBreath(movement: Movement): movement is Movement & { breath: BreathPhase[] } {
+  return Boolean(movement.breath?.some((phase) => phase.seconds > 0))
+}
+
 function stepLabel(step: Step) {
-  if (step.kind === 'video') return '오늘의 영상'
-  if (step.kind === 'practice') return '직접 해보기'
+  if (step.kind === 'video') return '따라 하기'
+  if (step.kind === 'sets') return '세트 연습'
   return '오늘의 인증'
 }
 
@@ -306,7 +360,7 @@ function ProofStep({
 }) {
   return (
     <>
-      <h1>{template.name}</h1>
+      <p className="proof-kicker">{template.name}</p>
       {template.hint && <p className="lesson">{template.hint}</p>}
       {template.proof === 'check' && (
         <label className="check">

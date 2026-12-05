@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { assetUrl } from '../lib/media'
-import { dayAccess, enrollmentCompleted, koDate, nextIncompleteDay, openEnrollment, won } from '../lib/rules'
+import { won } from '../lib/rules'
 import { useStore } from '../store'
 import type { Product } from '../types'
 
@@ -165,7 +165,7 @@ function CompareScene({ scene }: { scene: 'watch' | 'gym' | 'kakao' }) {
 }
 
 export function HomePage() {
-  const { db, user, today, openAuth } = useStore()
+  const { db, user, openAuth } = useStore()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const site = db.content.site
@@ -179,7 +179,6 @@ export function HomePage() {
     document.getElementById(target)?.scrollIntoView({ behavior: 'smooth' })
   }, [params])
 
-  const task = user ? currentTask(db.enrollments, db.orders, db.content.products, user.id, today) : null
   const [category, setCategory] = useState('전체')
   const categories = ['전체', ...new Set(products.map((item) => item.category))]
   const shown = category === '전체' ? products : products.filter((item) => item.category === category)
@@ -232,16 +231,6 @@ export function HomePage() {
           </div>
         </div>
       </section>
-
-      {task && (
-        <section className="wrap" style={{ paddingTop: 22 }}>
-          <article className="callout">
-            <strong>{task.headline}</strong>
-            <p style={{ margin: '6px 0 12px' }}>{task.body}</p>
-            <button className="btn-primary" type="button" onClick={() => navigate(task.href)}>{task.action}</button>
-          </article>
-        </section>
-      )}
 
       <section className="section topic" id="why">
         <div className="wrap-wide">
@@ -696,7 +685,7 @@ function ChallengeCarousel({ products, onOpen }: { products: Product[]; onOpen: 
   )
 }
 
-function CourseCard({ product, width, hidden = false, onOpen }: { product: Product; width: number; hidden?: boolean; onOpen: () => void }) {
+export function CourseCard({ product, width, hidden = false, onOpen }: { product: Product; width?: number; hidden?: boolean; onOpen: () => void }) {
   const coming = product.status === 'coming_soon'
   const discount = product.compareAt && product.compareAt > product.price ? product.compareAt - product.price : 0
   const photo = assetUrl(product.imageUrl || '')
@@ -751,57 +740,4 @@ function Chevron({ right = false }: { right?: boolean }) {
       <path d="M11.2 3.6 6 8.8l5.2 5.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
-}
-
-function currentTask(
-  enrollments: { id: string; userId: string; productId: string; orderId: string; startDate: string | null; startDeadline: string; completed: Record<string, string>; purchasedOn: string; notifyTime: string; createdAt: string }[],
-  orders: { id: string; status: 'paid' | 'refunded' }[],
-  products: Product[],
-  userId: string,
-  today: string,
-) {
-  for (const enrollment of enrollments) {
-    if (enrollment.userId !== userId) continue
-    const product = products.find((item) => item.id === enrollment.productId)
-    const order = orders.find((item) => item.id === enrollment.orderId)
-    if (!product || !order || order.status !== 'paid') continue
-    const phase = openEnrollment(enrollment, product.days.length, today, order.status)
-    if (phase === 'needs-start') {
-      return {
-        headline: `${product.title}의 시작일이 필요해요`,
-        body: `${koDate(enrollment.startDeadline)}까지 1일차를 고를 수 있어요.`,
-        href: `/start/${enrollment.id}`,
-        action: '시작일 정하기',
-      }
-    }
-    const map = enrollmentCompleted(enrollment)
-    const next = nextIncompleteDay(map, product.days.length)
-    if (next == null) continue
-    const access = dayAccess({ startDate: enrollment.startDate, completed: map, duration: product.days.length, today }, next)
-    if (access === 'ready') {
-      const late = next > 1 && Boolean(map[next - 1]) && today > addSafe(map[next - 1] as string)
-      return {
-        headline: late ? `놓친 ${next}일차를 이어서 할 수 있어요` : `${next}일차가 준비됐어요`,
-        body: '동작 이름은 시작하기를 누른 뒤에 열려요.',
-        href: `/play/${enrollment.id}/${next}`,
-        action: '오늘 시작하기',
-      }
-    }
-    if (access === 'waiting' && enrollment.startDate) {
-      return {
-        headline: '오늘은 여기까지예요',
-        body: '다음 일차는 내일 알림 시각에 열립니다. 마친 날은 연습할 수 있어요.',
-        href: `/basket/${enrollment.id}`,
-        action: '연습 바구니',
-      }
-    }
-  }
-  return null
-}
-
-function addSafe(iso: string) {
-  const [y, m, d] = iso.split('-').map(Number)
-  const dt = new Date(y, m - 1, d + 1)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`
 }
