@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Donut, Sparkline, TrendChart } from '../components/AdminCharts'
-import { api, loginAdmin, type Delivery } from '../lib/api'
+import { api, ApiError, loginAdmin, type Delivery } from '../lib/api'
 import { assetUrl } from '../lib/media'
 import { sendLedger, type SendStatus } from '../lib/notify'
 import { addDays, formatPhone, koDate, todayLocal, won } from '../lib/rules'
@@ -1206,6 +1206,11 @@ function Settings() {
   const { db, saveSettings, exportJson, importJson, resetAll, adminLogout } = useStore()
   const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
+  const tell = (text: string, bad = false) => {
+    setMessage(text)
+    setFailed(bad)
+  }
   return (
     <>
       <PageHead kicker="사이트" title="설정" text="로그인 키, 관리자 비밀번호, 이 브라우저에 저장된 데이터를 다룹니다." />
@@ -1219,10 +1224,11 @@ function Settings() {
         <section className="admin-section">
           <h2>관리자 비밀번호</h2>
           <label className="field"><span>새 비밀번호</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+          <p className="muted">공개 사이트는 화면만 올라 있고, 비밀번호를 받아 줄 서버가 아직 없어요. 여기서 바꾸면 이 브라우저에만 저장되고, 다른 브라우저에서는 처음 비밀번호가 그대로예요.</p>
           <button className="btn-line" type="button" onClick={() => {
             const next = password.trim()
             if (next.length < 8) {
-              setMessage('비밀번호는 8자 이상으로 해 주세요.')
+              tell('비밀번호는 8자 이상으로 해 주세요.', true)
               return
             }
             void (async () => {
@@ -1230,16 +1236,16 @@ function Settings() {
                 await api('/api/admin/password', { method: 'POST', body: JSON.stringify({ password: next }) })
                 saveSettings({ adminPassword: next })
                 setPassword('')
-                setMessage('비밀번호를 바꿨어요. 서버에도 반영됐어요.')
+                tell('비밀번호를 바꿨어요. 서버에도 반영됐어요.')
               } catch (reason) {
-                const offline = reason instanceof Error && reason.message.includes('fetch')
-                if (offline) {
+                const noServer = !(reason instanceof ApiError) || reason.status === 404 || reason.message === '요청이 거절됐어요.'
+                if (noServer) {
                   saveSettings({ adminPassword: next })
                   setPassword('')
-                  setMessage('이 브라우저에만 저장했어요. 서버가 꺼져 있어요.')
+                  tell('이 브라우저에 저장했어요. 다른 브라우저에서는 처음 비밀번호가 그대로예요.')
                   return
                 }
-                setMessage(reason instanceof Error ? reason.message : '서버에 비밀번호를 저장하지 못했어요.')
+                tell(reason instanceof Error ? reason.message : '서버에 비밀번호를 저장하지 못했어요.', true)
               }
             })()
           }}>비밀번호 저장</button>
@@ -1255,7 +1261,7 @@ function Settings() {
                 const file = event.target.files?.[0]
                 if (!file) return
                 const result = importJson(await file.text())
-                setMessage(result.ok ? '불러왔어요.' : result.error)
+                tell(result.ok ? '불러왔어요.' : result.error, !result.ok)
               }} />
             </label>
             <button className="btn-line" type="button" onClick={adminLogout}>로그아웃</button>
@@ -1265,7 +1271,7 @@ function Settings() {
           </div>
         </section>
       </div>
-      {message && <p className="ok">{message}</p>}
+      {message && <p className={failed ? 'error' : 'ok'}>{message}</p>}
     </>
   )
 }
