@@ -703,7 +703,7 @@ export function CourseCard({ product, width, hidden = false, onOpen }: { product
       role={coming ? undefined : 'link'}
     >
       <div className="course-photo">
-        {photo ? <img src={photo} alt="" /> : <div className="fallback">{product.emoji}</div>}
+        {photo ? <img src={photo} alt="" style={product.slug === 'breath-14' ? { objectPosition: 'center 30%' } : undefined} /> : <div className="fallback">{product.emoji}</div>}
         <span className="course-badge">{product.days.length}일 운동</span>
         {coming && <span className="course-soon"><i />준비중</span>}
         <div className="course-caption">

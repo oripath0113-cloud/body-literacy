@@ -96,6 +96,8 @@ export function formatPhone(digits: string): string {
   return digits
 }
 
+export const feedbackFee = 5000
+
 export function won(amount: number): string {
   return `${amount.toLocaleString('ko-KR')}원`
 }

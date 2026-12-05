@@ -9,6 +9,7 @@ import {
   defaultDeadline,
   enrollmentCompleted,
   evaluateCoupon,
+  feedbackFee,
   findCoupon,
   nextIncompleteDay,
   normalizePhone,
@@ -104,13 +105,19 @@ function hydrateProducts(db: DB): DB {
       title: staleTitle.includes(product.title) ? fresh.title : product.title,
       quote: staleQuote.includes(product.quote) ? fresh.quote : product.quote,
       subtitle: staleCardSubtitle.includes(product.subtitle) ? fresh.subtitle : product.subtitle,
+      headline: product.headline || fresh.headline,
+      description: product.description === '문제가 안 풀릴 때 숨부터 짧아지는 사람을 위한 챌린지입니다. 매일 하나의 호흡을 영상으로 끝까지 보고, 설명대로 혼자 따라 한 뒤 그날의 몸을 한 줄로 남깁니다.'
+        ? fresh.description
+        : product.description,
       tags: product.id === fresh.id && (product.tags.join() === '집중,수험,호흡' || product.tags.join() === '붓기,발목,순환') ? fresh.tags : product.tags,
-      days: product.days.map((day, index) => {
+      days: (product.id === 'p-breath' && product.days[0]?.title === '네 박자로 숨 고르기' ? fresh.days : product.days).map((day, index) => {
         const freshDay = fresh.days[index]
         return {
           ...day,
           templateId: known.has(day.templateId) ? day.templateId : freshDay?.templateId ?? fallback,
           keyword: day.keyword?.trim() || freshDay?.keyword,
+          section: day.section || freshDay?.section,
+          detail: day.detail || freshDay?.detail,
           movements: day.movements.map((movement, movementIndex) => {
             const freshMovement = freshDay?.movements.find((item) => item.id === movement.id) ?? freshDay?.movements[movementIndex]
             return {
@@ -238,7 +245,7 @@ interface StoreValue {
   loginExisting: (profile: ProfileInput) => Result<{ userId: string }>
   logout: () => void
   enterDemo: () => void
-  purchase: (productId: string, couponCode?: string) => Result<{ enrollmentId: string }>
+  purchase: (productId: string, couponCode?: string, feedback?: boolean) => Result<{ enrollmentId: string }>
   adoptUser: (user: User) => void
   adoptPurchase: (order: Order, enrollment: Enrollment) => void
   quoteCoupon: (productId: string, code: string) => Result<{ discount: number; finalPrice: number }>
@@ -539,7 +546,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const coupon = findCoupon(ref.current.content.coupons, code)
         return evaluateCoupon(coupon, product, clock(ref.current).today)
       },
-      purchase: (productId, couponCode) => {
+      purchase: (productId, couponCode, feedback = false) => {
         const current = ref.current
         const session = current.users.find((item) => item.id === current.sessionUserId)
         if (!session) return { ok: false, error: '로그인이 필요해요.' }
@@ -563,6 +570,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           amount = priced.finalPrice
           applied = coupon?.code ?? ''
         }
+        if (feedback) amount += feedbackFee
         const enrollmentId = uid('e')
         const today = clock(current).today
         commit((draft) => {
@@ -579,6 +587,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             discount,
             status: 'paid',
             method: 'demo',
+            feedback: feedback || undefined,
             purchasedOn: today,
             createdAt: stampLocal(),
           })

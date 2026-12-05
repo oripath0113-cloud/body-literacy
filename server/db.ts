@@ -22,6 +22,7 @@ export interface PendingPayment {
   amount: number
   discount: number
   orderName: string
+  feedback?: boolean
   createdAt: number
 }
 

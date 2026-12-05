@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, apiReady, type Health } from '../lib/api'
 import {
   addDays,
   canEditStart,
   dayAccess,
   enrollmentCompleted,
+  feedbackFee,
   formatPhone,
   koDate,
   nextIncompleteDay,
@@ -27,7 +28,10 @@ export function CheckoutPage() {
   const { slug = '' } = useParams()
   const navigate = useNavigate()
   const { db, user, today, openAuth, quoteCoupon, purchase, adoptPurchase } = useStore()
+  const [params] = useSearchParams()
+  const feedback = params.get('feedback') === '1'
   const product = db.content.products.find((item) => item.slug === slug && item.status === 'published')
+  const next = `/checkout/${slug}${feedback ? '?feedback=1' : ''}`
   const [code, setCode] = useState('')
   const [quote, setQuote] = useState<{ discount: number; finalPrice: number } | null>(null)
   const [error, setError] = useState('')
@@ -39,9 +43,9 @@ export function CheckoutPage() {
   useEffect(() => {
     if (!user && product && !asked.current) {
       asked.current = true
-      openAuth(`/checkout/${product.slug}`)
+      openAuth(next)
     }
-  }, [user, product, openAuth])
+  }, [user, product, openAuth, next])
 
   useEffect(() => {
     let gone = false
@@ -60,12 +64,12 @@ export function CheckoutPage() {
     return (
       <main className="wrap page">
         <h1 className="serif">로그인이 필요해요</h1>
-        <button className="btn-kakao" type="button" onClick={() => openAuth(`/checkout/${product.slug}`)}>카카오로 계속하기</button>
+        <button className="btn-kakao" type="button" onClick={() => openAuth(next)}>카카오로 계속하기</button>
       </main>
     )
   }
 
-  const finalPrice = quote?.finalPrice ?? product.price
+  const finalPrice = (quote?.finalPrice ?? product.price) + (feedback ? feedbackFee : 0)
   const card = Boolean(live?.payapp && user.kakaoId && !user.kakaoId.startsWith('sim:'))
 
   const applyCoupon = async () => {
@@ -96,7 +100,7 @@ export function CheckoutPage() {
   const pay = async () => {
     setError('')
     if (!card) {
-      const result = purchase(product.id, quote ? code : '')
+      const result = purchase(product.id, quote ? code : '', feedback)
       if (!result.ok) {
         setError(result.error)
         return
@@ -116,7 +120,7 @@ export function CheckoutPage() {
         payurl?: string
       }>('/api/pay/prepare', {
         method: 'POST',
-        body: JSON.stringify({ productId: product.id, couponCode: quote ? code : '' }),
+        body: JSON.stringify({ productId: product.id, couponCode: quote ? code : '', feedback }),
       })
       if (prepared.free && prepared.order && prepared.enrollment) {
         adoptPurchase(prepared.order, prepared.enrollment)
@@ -128,7 +132,8 @@ export function CheckoutPage() {
         return
       }
       if (prepared.amount !== finalPrice) {
-        setQuote({ discount: Math.max(0, product.price - prepared.amount), finalPrice: prepared.amount })
+        const serverBase = feedback ? Math.max(0, prepared.amount - feedbackFee) : prepared.amount
+        setQuote({ discount: Math.max(0, product.price - serverBase), finalPrice: serverBase })
         setError('서버에서 계산한 금액으로 고쳤어요. 한 번 더 누르면 그 금액으로 결제해요.')
         return
       }
@@ -146,7 +151,7 @@ export function CheckoutPage() {
       <h1 className="serif">결제</h1>
       <article className="member-card">
         <h3>{product.title}</h3>
-        <p className="muted">{product.days.length}일 · 결제한 날부터 7일 안에 시작</p>
+        <p className="muted">{product.days.length}일 · 결제한 날부터 7일 안에 시작{feedback ? ` · 피드백 옵션 ${won(feedbackFee)}` : ''}</p>
         <div className="price" style={{ marginTop: 10 }}>
           {product.compareAt && <s>{won(product.compareAt)}</s>}
           <strong>{won(finalPrice)}</strong>

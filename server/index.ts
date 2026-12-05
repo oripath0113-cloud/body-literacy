@@ -10,6 +10,7 @@ import {
   defaultDeadline,
   enrollmentCompleted,
   evaluateCoupon,
+  feedbackFee,
   findCoupon,
   nextIncompleteDay,
   phoneOk,
@@ -273,6 +274,7 @@ function fulfill(pending: PendingPayment, method: string, paymentKey = '') {
     purchasedOn: today,
     createdAt: stampLocal(),
     ...(paymentKey ? { paymentKey } : {}),
+    ...(pending.feedback ? { feedback: true } : {}),
   }
   const enrollment: Enrollment = {
     id: `e_${randomBytes(6).toString('hex')}`,
@@ -680,7 +682,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 
   if (req.method === 'POST' && url.pathname === '/api/pay/quote' || req.method === 'POST' && url.pathname === '/api/pay/prepare') {
     const user = requireUser(session)
+    const feedback = body.feedback === true
     const priced = priceFor(user.id, asText(body.productId, 80), asText(body.couponCode, 40))
+    const amount = priced.amount + (feedback ? feedbackFee : 0)
     if (url.pathname === '/api/pay/quote') {
       send(res, 200, { amount: priced.amount, discount: priced.discount, orderName: priced.product.title })
       return
@@ -690,7 +694,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (!phoneOk(user.phone)) throw new HttpError(400, '결제 안내를 받을 휴대전화 번호가 없어요.')
-    if (priced.amount === 0) {
+    if (amount === 0) {
       const pending: PendingPayment = {
         orderId: `bl${randomBytes(12).toString('hex')}`,
         userId: user.id,
@@ -709,9 +713,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       userId: user.id,
       productId: priced.product.id,
       couponCode: priced.applied,
-      amount: priced.amount,
+      amount,
       discount: priced.discount,
       orderName: priced.product.title,
+      ...(feedback ? { feedback: true } : {}),
       createdAt: Date.now(),
     }
     const requested = await requestPayapp({

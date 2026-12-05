@@ -37,6 +37,8 @@ export interface ChallengeDay {
   title: string
   summary: string
   keyword?: string
+  detail?: string
+  section?: string
   templateId: string
   movements: Movement[]
 }
@@ -45,6 +47,7 @@ export interface Product {
   id: string
   slug: string
   title: string
+  headline?: string
   quote: string
   subtitle: string
   description: string
@@ -134,6 +137,7 @@ export interface Order {
   discount: number
   status: OrderStatus
   method: string
+  feedback?: boolean
   purchasedOn: string
   createdAt: string
   paymentKey?: string

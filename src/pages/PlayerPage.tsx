@@ -196,7 +196,7 @@ function Runner({
           {step.kind === 'video' && movement && (
             <>
               <h1>{movement.name}</h1>
-              <p className="muted">{movement.description}</p>
+              {movement.description.split('\n').filter(Boolean).map((line, lineIndex) => <p className="muted" key={`${lineIndex}-${line}`}>{line}</p>)}
               <VideoGate
                 url={movement.videoUrl}
                 enforce={!browsing && !practice && !watched.includes(movement.id)}
