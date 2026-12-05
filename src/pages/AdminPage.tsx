@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Donut, Sparkline, TrendChart } from '../components/AdminCharts'
 import { publishLocalPassword, publishedPasswordOk } from '../lib/adminGate'
-import { api, ApiError, loginAdmin, type Delivery } from '../lib/api'
+import { api, apiAt, apiOrigin, ApiError, loginAdmin, type Delivery } from '../lib/api'
 import { assetUrl } from '../lib/media'
 import { sendLedger, type SendStatus } from '../lib/notify'
 import { addDays, formatPhone, koDate, todayLocal, won } from '../lib/rules'
@@ -60,7 +60,7 @@ function Empty({ children }: { children: string }) {
 }
 
 export function AdminPage() {
-  const { db, adminLogin } = useStore()
+  const { db, adminLogin, saveSettings } = useStore()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   if (!db.adminSession) {
@@ -83,6 +83,8 @@ export function AdminPage() {
               setError('비밀번호가 맞지 않아요.')
               return
             }
+            sessionStorage.setItem('bl-admin-password', password)
+            saveSettings({ adminPassword: password })
             const result = adminLogin()
             if (!result.ok) setError(result.error)
           })()
@@ -1233,25 +1235,30 @@ function Settings() {
               return
             }
             void (async () => {
+              const current = sessionStorage.getItem('bl-admin-password') || db.settings.adminPassword
+              const bases = [...new Set([apiOrigin(), 'http://127.0.0.1:8787'].filter(Boolean))]
               let stored = false
-              try {
-                await api('/api/admin/password', { method: 'POST', body: JSON.stringify({ password: next }) })
-                stored = true
-              } catch (reason) {
-                const missing = !(reason instanceof ApiError) || reason.status === 404 || reason.message === '요청이 거절됐어요.'
-                if (!missing) {
-                  tell(reason instanceof Error ? reason.message : '서버에 비밀번호를 저장하지 못했어요.', true)
-                  return
+              let reason: unknown
+              for (const base of bases) {
+                try {
+                  await apiAt(base, '/api/admin/password', { method: 'POST', body: JSON.stringify({ password: next, current }) })
+                  stored = true
+                  break
+                } catch (error) {
+                  reason = error
+                  const missing = !(error instanceof ApiError) || error.status === 404 || error.message === '요청이 거절됐어요.'
+                  if (!missing) break
                 }
               }
               if (!stored) stored = await publishLocalPassword(next)
               if (!stored) {
-                tell('이 주소에는 비밀번호를 같이 보관할 곳이 없어요. 옆에 연 설정 화면에서 다시 저장해 주세요.', true)
+                tell(reason instanceof Error && reason.message !== '요청이 거절됐어요.' ? reason.message : '비밀번호를 사이트에 올리지 못했어요. 이 화면에서 한 번 더 저장해 주세요.', true)
                 return
               }
+              sessionStorage.setItem('bl-admin-password', next)
               saveSettings({ adminPassword: next })
               setPassword('')
-              tell('비밀번호를 바꿨어요. 대표와 직원도 이 비밀번호로 들어갈 수 있어요.')
+              tell('비밀번호를 바꿨어요. 사이트에 올리는 중이에요. 잠시 뒤 다른 브라우저에서도 이 비밀번호로 들어갑니다.')
             })()
           }}>비밀번호 저장</button>
         </section>

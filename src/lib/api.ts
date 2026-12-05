@@ -38,7 +38,11 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${origin()}${path}`, {
+  return apiAt(origin(), path, init)
+}
+
+export async function apiAt<T>(base: string, path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${base}${path}`, {
     ...init,
     credentials: 'include',
     headers: {

@@ -86,15 +86,12 @@ function hashPassword(password: string) {
   return `${salt}:${hash}`
 }
 
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
 function writeSharedPassword(password: string) {
   const hash = createHash('sha256').update(password).digest('hex')
-  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/admin-gate.json')
+  const file = path.resolve(repoRoot, 'public/admin-gate.json')
   writeFileSync(file, `${JSON.stringify({ hash }, null, 2)}\n`)
-}
-
-function isLocal(req: IncomingMessage) {
-  const ip = clientIp(req)
-  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
 }
 
 function checkPassword(password: string, stored: string) {
@@ -155,6 +152,7 @@ function applyCors(req: IncomingMessage, res: ServerResponse) {
     res.setHeader('access-control-allow-credentials', 'true')
     res.setHeader('access-control-allow-headers', 'content-type, x-body-literacy, x-dispatch-secret')
     res.setHeader('access-control-allow-methods', 'GET, POST, PUT, PATCH, OPTIONS')
+    res.setHeader('access-control-allow-private-network', 'true')
     res.setHeader('vary', 'Origin')
   }
   res.setHeader('x-content-type-options', 'nosniff')
@@ -600,9 +598,13 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/admin/password') {
-    if (!session?.admin && !isLocal(req)) throw new HttpError(401, '관리자 로그인이 필요해요.')
     const password = asText(body.password, 100)
+    const current = asText(body.current, 100)
     if (password.length < 8) throw new HttpError(400, '비밀번호는 8자 이상으로 해 주세요.')
+    const stored = readPasswordHash()
+    const knowsCurrent = Boolean(current && stored && checkPassword(current, stored))
+    const stillSharedDefault = Boolean(stored && checkPassword('bodyliteracy', stored))
+    if (!session?.admin && !knowsCurrent && !stillSharedDefault) throw new HttpError(401, '지금 비밀번호가 맞지 않아요.')
     writePasswordHash(hashPassword(password))
     writeSharedPassword(password)
     send(res, 200, { ok: true })
