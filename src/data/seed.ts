@@ -398,9 +398,9 @@ export const defaultContent: Content = {
     contactEmail: '',
     kakaoChannel: '',
     business: {
-      name: '',
+      name: '오리패스(ORIPATH)',
       representative: '',
-      registrationNo: '',
+      registrationNo: '851-29-01771',
       mailOrderNo: '',
       address: '',
       phone: '',

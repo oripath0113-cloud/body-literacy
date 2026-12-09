@@ -48,7 +48,7 @@ function FooterFacts() {
     return { text: filled ? (withLabel ? `${label} ${filled}` : filled) : `${label} 미입력`, empty: !filled }
   }
   const lines = [
-    [text(business?.name, '상호', false), text(business?.representative, '대표', true), text(business?.registrationNo, '사업자등록번호', true)],
+    [text(business?.name, '상호', true), text(business?.representative, '대표', true), text(business?.registrationNo, '사업자등록번호', true)],
     [text(business?.mailOrderNo, '통신판매업', true), text(business?.address, '주소', !business?.address?.trim())],
     [text(business?.phone, '전화', true), text(site.contactEmail, '이메일', true), text(business?.privacyOfficer, '개인정보 보호책임자', true)],
     [text(site.kakaoChannel, '카카오톡 채널', true)],

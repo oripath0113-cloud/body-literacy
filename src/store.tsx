@@ -20,7 +20,7 @@ import {
   weekOneDone,
   weekOneEnd,
 } from './lib/rules'
-import type { BreathPhase, Coupon, DB, Enrollment, Lead, Order, Product, ProofTemplate, User } from './types'
+import type { BreathPhase, BusinessProfile, Coupon, DB, Enrollment, Lead, Order, Product, ProofTemplate, User } from './types'
 
 const KEY = 'bodyliteracy.db.v1'
 
@@ -64,6 +64,16 @@ function mergeBreath(current: BreathPhase[] | undefined, fresh: BreathPhase[] | 
     if (phase.beats == null && seed.beats != null) return { ...phase, beats: seed.beats }
     return phase
   })
+}
+
+function mergeBusiness(seeded: BusinessProfile, stored: BusinessProfile | undefined): BusinessProfile {
+  const next = { ...seeded }
+  if (!stored) return next
+  for (const key of Object.keys(next) as (keyof BusinessProfile)[]) {
+    const value = stored[key]?.trim()
+    if (value) next[key] = value
+  }
+  return next
 }
 
 function hydrateProducts(db: DB): DB {
@@ -168,11 +178,11 @@ function hydrateProducts(db: DB): DB {
       ...seeded.content.site,
       contactEmail: db.content.site.contactEmail,
       kakaoChannel: db.content.site.kakaoChannel,
-      business: { ...seeded.content.site.business, ...db.content.site.business },
+      business: mergeBusiness(seeded.content.site.business, db.content.site.business),
       faqs: db.content.site.faqs?.length ? db.content.site.faqs : seeded.content.site.faqs,
     }
   }
-  db.content.site.business = { ...seeded.content.site.business, ...db.content.site.business }
+  db.content.site.business = mergeBusiness(seeded.content.site.business, db.content.site.business)
   collectWeekComments(db)
   return db
 }
